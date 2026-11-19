@@ -105,3 +105,46 @@ class HolidayRead(SQLModel):
 
 class HolidayImportResult(SQLModel):
     created: int
+
+
+class GoogleHolidaySyncStatus(SQLModel):
+    configured: bool
+    service_account_email: str | None = None
+    default_holiday_calendar_id: str
+    error: str | None = None
+
+
+class GoogleHolidayCandidateRead(SQLModel):
+    date: datetime.date
+    title: str
+    type: HolidayType
+    already_exists: bool
+    existing_title: str | None = None
+    duplicate_in_batch: bool = False
+    selected_by_default: bool = True
+    description: str | None = None
+
+
+class GoogleHolidaySyncPreview(SQLModel):
+    leave_year_id: int
+    calendar_id: str
+    calendar_summary: str | None = None
+    service_account_email: str | None = None
+    items: list[GoogleHolidayCandidateRead]
+
+
+class GoogleHolidayImportItem(SQLModel):
+    date: datetime.date
+    title: str = Field(min_length=1, max_length=150)
+    type: HolidayType = HolidayType.PUBLIC
+
+
+class GoogleHolidayImportRequest(SQLModel):
+    leave_year_id: int
+    calendar_id: str = Field(min_length=1, max_length=255)
+    items: list[GoogleHolidayImportItem] = Field(min_length=1, max_length=500)
+
+
+class GoogleHolidayImportResult(SQLModel):
+    created: int
+    skipped: int = 0

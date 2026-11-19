@@ -20,3 +20,20 @@ class CalendarPreview(SQLModel):
     weekend_days: list[int]
     chargeable_days: Decimal
     days: list[PreviewDay]
+
+
+class GoogleCalendarDayEvent(SQLModel):
+    date: datetime.date
+    event_id: str
+    title: str
+    all_day: bool
+    start_time: str | None = None
+    description: str | None = None
+    html_link: str | None = None
+
+
+class GoogleCalendarEventsResponse(SQLModel):
+    enabled: bool
+    calendar_summary: str | None = None
+    events: list[GoogleCalendarDayEvent] = Field(default_factory=list)
+    error: str | None = None

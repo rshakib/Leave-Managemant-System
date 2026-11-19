@@ -28,3 +28,9 @@ graphify-out/
 
 # Private/remote database seeding scripts (local only, never push to git)
 backend/app/scripts/
+
+# Google service-account credentials (never commit keys)
+sol-telemetry-key.json
+*-service-account*.json
+secrets/*
+!secrets/.gitkeep

@@ -917,6 +917,33 @@ pre {
   color: #a06a1f;
 }
 
+.lms-month__tag.is-gcal {
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
+.lms-gcal-list {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--sol-line);
+}
+
+.lms-gcal-list__items {
+  max-height: 150px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.lms-gcal-list__row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+
 .lms-month__legend {
   display: flex;
   align-items: center;

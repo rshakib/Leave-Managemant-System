@@ -114,6 +114,13 @@ class Settings(BaseSettings):
     retention_stale_email_minutes: int = 60
     cleanup_batch_size: int = 1000
 
+    google_calendar_credentials_file: str = ""
+    google_calendar_credentials_json: str = ""
+    google_calendar_id: str = ""
+    google_calendar_holiday_id: str = "en.bd#holiday@group.v.calendar.google.com"
+    google_calendar_impersonate_email: str = ""
+    google_calendar_cache_ttl_seconds: int = 300
+
     @property
     def async_database_url(self) -> str:
         return _to_asyncpg_url(self.database_url)
@@ -145,6 +152,20 @@ class Settings(BaseSettings):
             for address in self.notify_cc_admin_emails.split(",")
             if address.strip()
         ]
+
+
+    @property
+    def google_calendar_credentials_path(self) -> Path | None:
+        raw = (self.google_calendar_credentials_file or "").strip()
+        if not raw:
+            return None
+        path = Path(raw)
+        if path.is_absolute():
+            return path
+        in_backend = BACKEND_DIR / path
+        if in_backend.exists():
+            return in_backend
+        return BACKEND_DIR.parent / path
 
 
 settings = Settings()

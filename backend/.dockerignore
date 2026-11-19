@@ -12,3 +12,6 @@ media/
 outbox_dev/
 .env
 .env.*
+sol-telemetry-key.json
+*-service-account*.json
+secrets/

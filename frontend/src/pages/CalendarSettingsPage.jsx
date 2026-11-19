@@ -13,6 +13,7 @@ import {
 } from 'react-bootstrap'
 
 import api, { errorMessage } from '../api/client'
+import GoogleHolidaySyncCard from '../components/GoogleHolidaySyncCard.jsx'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
 
 // Sunday=0 ... Saturday=6, matching the API.
@@ -549,6 +550,8 @@ export default function CalendarSettingsPage() {
               </ListGroup>
             </Alert>
           )}
+
+          <GoogleHolidaySyncCard yearId={yearId} onImported={loadHolidays} />
         </Tab>
       </Tabs>
 

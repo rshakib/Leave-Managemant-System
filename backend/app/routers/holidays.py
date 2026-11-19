@@ -7,13 +7,21 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.deps import get_current_user, require_roles
 from app.db.session import get_session
 from app.models.department import Department
 from app.models.division import Division
 from app.models.employee import Employee, Role
 from app.services.audit import record, snapshot
+from app.services.google_calendar import GoogleCalendarError, fetch_events_strict, get_status
+from app.services.google_calendar_rules import build_holiday_candidates
 from app.models.holiday import (
+    GoogleHolidayCandidateRead,
+    GoogleHolidayImportRequest,
+    GoogleHolidayImportResult,
+    GoogleHolidaySyncPreview,
+    GoogleHolidaySyncStatus,
     Holiday,
     HolidayCreate,
     HolidayImportResult,
@@ -443,3 +451,173 @@ async def import_holidays(
             ) from None
 
     return HolidayImportResult(created=len(prepared))
+
+
+@router.get(
+    "/google-sync/status",
+    response_model=GoogleHolidaySyncStatus,
+    dependencies=ADMIN_ONLY,
+)
+async def google_holiday_sync_status() -> GoogleHolidaySyncStatus:
+    info = get_status()
+    return GoogleHolidaySyncStatus(
+        configured=info["configured"],
+        service_account_email=info["service_account_email"],
+        default_holiday_calendar_id=info["default_holiday_calendar_id"],
+        error=info["error"],
+    )
+
+
+@router.get(
+    "/google-sync/preview",
+    response_model=GoogleHolidaySyncPreview,
+    dependencies=ADMIN_ONLY,
+)
+async def preview_google_holidays(
+    leave_year_id: int,
+    calendar_id: str | None = None,
+    default_type: HolidayType = HolidayType.PUBLIC,
+    session: AsyncSession = Depends(get_session),
+) -> GoogleHolidaySyncPreview:
+    year = await _leave_year_or_404(session, leave_year_id)
+    target_calendar_id = (calendar_id or settings.google_calendar_holiday_id or "").strip()
+    if not target_calendar_id:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Provide a Google Calendar ID or configure GOOGLE_CALENDAR_HOLIDAY_ID.",
+        )
+
+    status_info = get_status()
+    try:
+        summary, events = await fetch_events_strict(
+            target_calendar_id, year.start_date, year.end_date
+        )
+    except GoogleCalendarError as exc:
+        raise HTTPException(exc.status_code, exc.message) from None
+
+    existing_rows = (
+        await session.scalars(
+            select(Holiday).where(
+                Holiday.date >= year.start_date,
+                Holiday.date <= year.end_date,
+                Holiday.division_id.is_(None),
+                Holiday.department_id.is_(None),
+            )
+        )
+    ).all()
+    existing_by_date = {row.date: row.title for row in existing_rows}
+
+    candidates = build_holiday_candidates(
+        events,
+        existing_by_date=existing_by_date,
+        year_start=year.start_date,
+        year_end=year.end_date,
+        default_type=default_type.value,
+    )
+    return GoogleHolidaySyncPreview(
+        leave_year_id=year.id,
+        calendar_id=target_calendar_id,
+        calendar_summary=summary,
+        service_account_email=status_info.get("service_account_email"),
+        items=[
+            GoogleHolidayCandidateRead(
+                date=c.date,
+                title=c.title,
+                type=HolidayType(c.type),
+                already_exists=c.already_exists,
+                existing_title=c.existing_title,
+                duplicate_in_batch=c.duplicate_in_batch,
+                selected_by_default=c.selected_by_default,
+                description=c.description,
+            )
+            for c in candidates
+        ],
+    )
+
+
+@router.post(
+    "/google-sync/import",
+    response_model=GoogleHolidayImportResult,
+    dependencies=ADMIN_ONLY,
+)
+async def import_google_holidays(
+    payload: GoogleHolidayImportRequest,
+    session: AsyncSession = Depends(get_session),
+    actor: Employee = Depends(get_current_user),
+) -> GoogleHolidayImportResult:
+    year = await _leave_year_or_404(session, payload.leave_year_id)
+    _check_inside_year(year, [item.date for item in payload.items])
+
+    deduped: list = []
+    seen_dates: set[datetime.date] = set()
+    skipped = 0
+    for item in payload.items:
+        if not item.title.strip():
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"Holiday title is required for {item.date}.",
+            )
+        if item.date in seen_dates:
+            skipped += 1
+            continue
+        seen_dates.add(item.date)
+        deduped.append(item)
+
+    existing_dates = set(
+        (
+            await session.scalars(
+                select(Holiday.date).where(
+                    Holiday.date.in_(seen_dates),
+                    Holiday.division_id.is_(None),
+                    Holiday.department_id.is_(None),
+                )
+            )
+        ).all()
+    )
+
+    to_create: list[Holiday] = []
+    for item in deduped:
+        if item.date in existing_dates:
+            skipped += 1
+            continue
+        to_create.append(
+            Holiday(
+                leave_year_id=year.id,
+                date=item.date,
+                title=item.title.strip(),
+                type=item.type,
+                division_id=None,
+                department_id=None,
+            )
+        )
+
+    if to_create:
+        session.add_all(to_create)
+        await session.flush()
+        await record(
+            session,
+            actor.id,
+            "holiday",
+            None,
+            "IMPORT",
+            new={
+                "leave_year_id": year.id,
+                "created": len(to_create),
+                "skipped": skipped,
+                "holiday_ids": [row.id for row in to_create],
+                "dates": [row.date for row in to_create][:50],
+                "dates_truncated": len(to_create) > 50,
+                "calendar_id": payload.calendar_id.strip(),
+                "source": "Google Calendar sync",
+            },
+        )
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "One of those holiday dates already exists. Please re-preview and try again.",
+            ) from None
+
+    return GoogleHolidayImportResult(created=len(to_create), skipped=skipped)

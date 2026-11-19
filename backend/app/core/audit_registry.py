@@ -27,6 +27,7 @@ AUDIT_REGISTRY: dict[str, str] = {
     "PATCH /holidays/{holiday_id}": AUDITED,
     "DELETE /holidays/{holiday_id}": AUDITED,
     "POST /holidays/import": AUDITED,
+    "POST /holidays/google-sync/import": AUDITED,
     "POST /leave-requests": AUDITED,
     "POST /leave-requests/{request_id}/approve": AUDITED,
     "POST /leave-requests/{request_id}/reject": AUDITED,

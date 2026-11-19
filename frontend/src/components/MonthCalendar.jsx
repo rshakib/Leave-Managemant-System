@@ -38,6 +38,8 @@ export default function MonthCalendar() {
   const [byDate, setByDate] = useState({})
   const [holidayTitles, setHolidayTitles] = useState({})
   const [myLeave, setMyLeave] = useState({})
+  const [gcal, setGcal] = useState({ enabled: false, calendarSummary: '', events: [] })
+  const [gcalByDate, setGcalByDate] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -47,7 +49,7 @@ export default function MonthCalendar() {
   const load = useCallback(async () => {
     const bounds = monthInfo(cursor.year, cursor.month)
     try {
-      const [preview, holidays, mine] = await Promise.all([
+      const [preview, holidays, mine, googleRes] = await Promise.all([
         api.get('/calendar/preview', {
           params: {
             start_date: bounds.start,
@@ -57,6 +59,11 @@ export default function MonthCalendar() {
         }),
         api.get('/holidays', { params: { leave_year_id: undefined } }),
         api.get('/leave-requests/me', { params: { limit: 100 } }),
+        api
+          .get('/calendar/google-events', {
+            params: { start_date: bounds.start, end_date: bounds.end },
+          })
+          .catch(() => ({ data: { enabled: false, calendar_summary: null, events: [] } })),
       ])
 
       const index = {}
@@ -67,6 +74,12 @@ export default function MonthCalendar() {
       const titles = {}
       holidays.data.forEach((row) => {
         titles[row.date] = [...(titles[row.date] ?? []), row]
+      })
+
+      const gcalData = googleRes?.data ?? { enabled: false, events: [] }
+      const gcalIndex = {}
+      ;(gcalData.events ?? []).forEach((ev) => {
+        gcalIndex[ev.date] = [...(gcalIndex[ev.date] ?? []), ev]
       })
 
       const leaveIndex = {}
@@ -91,6 +104,12 @@ export default function MonthCalendar() {
       setMyLeave(leaveIndex)
       setByDate(index)
       setHolidayTitles(titles)
+      setGcal({
+        enabled: Boolean(gcalData.enabled),
+        calendarSummary: gcalData.calendar_summary || '',
+        events: gcalData.events ?? [],
+      })
+      setGcalByDate(gcalIndex)
       setError('')
     } catch (err) {
       setError(errorMessage(err, 'Could not load the calendar.'))
@@ -222,6 +241,12 @@ export default function MonthCalendar() {
                 <span className="lms-month__dot" style={{ background: '#f79020' }} />
                 Pending {myLeaveCounts.PENDING}
               </span>
+              {gcal.enabled && (
+                <span>
+                  <span className="lms-month__dot" style={{ background: '#3b82f6' }} />
+                  Google event {gcal.events.length}
+                </span>
+              )}
               <span className="ms-auto lms-month__charge">
                 Chargeable this month:{' '}
                 <strong>{Number(month?.summary?.chargeable_days ?? 0).toFixed(2)}</strong>
@@ -246,8 +271,17 @@ export default function MonthCalendar() {
                 const entry = byDate[dayIso]
                 const kind = entry?.kind ?? 'WORKING'
                 const titles = holidayTitles[dayIso] ?? []
+                const holidayTitleSet = new Set(
+                  titles.map((row) => (row.title || '').trim().toLowerCase()),
+                )
+                const dayEvents = (gcalByDate[dayIso] ?? []).filter(
+                  (ev) => !holidayTitleSet.has((ev.title || '').trim().toLowerCase()),
+                )
                 const leave = myLeave[dayIso]
                 const isToday = dayIso === todayIso
+                const shownHolidays = titles.slice(0, 2)
+                const remainingSlots = Math.max(0, 2 - shownHolidays.length)
+                const shownEvents = dayEvents.slice(0, remainingSlots)
                 return (
                   <div
                     key={dayIso}
@@ -264,6 +298,9 @@ export default function MonthCalendar() {
                     title={
                       [
                         titles.map((row) => row.title).join(', '),
+                        dayEvents
+                          .map((ev) => (ev.start_time ? `${ev.start_time} ${ev.title}` : ev.title))
+                          .join(', '),
                         leave
                           ? `${leave.status === 'APPROVED' ? 'Leave' : 'Pending leave'}: ${leave.label}`
                           : '',
@@ -283,7 +320,7 @@ export default function MonthCalendar() {
                     >
                       {day}
                     </span>
-                    {titles.slice(0, 2).map((row) => (
+                    {shownHolidays.map((row) => (
                       <span
                         key={row.id}
                         className={`lms-month__tag${row.type === 'OPTIONAL' ? ' is-optional' : ''}`}
@@ -291,10 +328,43 @@ export default function MonthCalendar() {
                         {row.title}
                       </span>
                     ))}
+                    {shownEvents.map((ev, evIdx) => (
+                      <span
+                        key={`${ev.event_id}-${evIdx}`}
+                        className="lms-month__tag is-gcal"
+                      >
+                        {ev.start_time ? `${ev.start_time} ` : ''}
+                        {ev.title}
+                      </span>
+                    ))}
                   </div>
                 )
               })}
             </div>
+
+            {gcal.enabled && gcal.events.length > 0 && (
+              <div className="lms-gcal-list">
+                <div className="d-flex justify-content-between align-items-center mb-2">
+                  <span className="small fw-semibold">
+                    Google Calendar{gcal.calendarSummary ? ` · ${gcal.calendarSummary}` : ''}
+                  </span>
+                  <span className="text-muted small">
+                    {gcal.events.length} event{gcal.events.length === 1 ? '' : 's'} this month
+                  </span>
+                </div>
+                <div className="lms-gcal-list__items">
+                  {gcal.events.map((ev, idx) => (
+                    <div className="lms-gcal-list__row" key={`${ev.date}-${ev.event_id}-${idx}`}>
+                      <span className="text-muted text-nowrap">{ev.date}</span>
+                      {ev.start_time && (
+                        <span className="badge bg-light text-dark border">{ev.start_time}</span>
+                      )}
+                      <span className="fw-medium">{ev.title}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
       </Card.Body>
