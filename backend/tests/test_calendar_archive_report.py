@@ -1,0 +1,198 @@
+"""Unit tests for organized CSV report export of archived Google Calendar events."""
+
+import csv
+import datetime
+import io
+import json
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from app.models.calendar_event import CalendarEventArchive
+from app.services.calendar_archive_report import (
+    calendar_report_filename,
+    generate_calendar_archive_csv,
+)
+from app.services.report_rules import ReportError
+
+
+def _parse_csv(payload: bytes) -> list[list[str]]:
+    assert payload.startswith(b"\xef\xbb\xbf")
+    text = payload.decode("utf-8-sig")
+    return list(csv.reader(io.StringIO(text)))
+
+
+def _sample_events() -> list[CalendarEventArchive]:
+    now = datetime.datetime(2026, 11, 26, 9, 0, tzinfo=datetime.timezone.utc)
+    return [
+        CalendarEventArchive(
+            id=1,
+            calendar_id="c_cajtgsbnl1evhquj2j39gdq34s@group.calendar.google.com",
+            google_event_id="evt_remote_1",
+            title="=Sulayman & Rasel at HKL for Cleaning",
+            description="Field cleaning",
+            start_date=datetime.date(2026, 11, 23),
+            end_date=datetime.date(2026, 11, 24),
+            all_day=True,
+            start_time=None,
+            creator_email="sulayman@solshare.com",
+            creator_name="Md. Sulayman Sulayman",
+            attendees=json.dumps([
+                {
+                    "name": "Md. Sulayman Sulayman",
+                    "email": "sulayman@solshare.com",
+                    "role": "Organizer",
+                    "employee_code": "SOL-BAN-22013",
+                    "department": "Operations",
+                },
+                {
+                    "name": "Rasel Khan Zarif",
+                    "email": "rasel.zarif@solshare.com",
+                    "role": "Attendee",
+                    "employee_code": "SOL-BAN-25010",
+                    "department": "Operations",
+                },
+                {
+                    "name": "Meeting",
+                    "email": "meeting@solshare.com",
+                    "role": "Attendee",
+                    "employee_code": None,
+                    "department": None,
+                },
+            ]),
+            created_at=now,
+            updated_at=now,
+        ),
+        CalendarEventArchive(
+            id=2,
+            calendar_id="5ugj3n0qta0uhm3tmm6n9on268@group.calendar.google.com",
+            google_event_id="evt_absence_1",
+            title="Rasel | Sick Leave",
+            description=None,
+            start_date=datetime.date(2026, 11, 25),
+            end_date=datetime.date(2026, 11, 27),
+            all_day=True,
+            start_time=None,
+            creator_email="rasel.zarif@solshare.com",
+            creator_name="Rasel Khan Zarif",
+            attendees=json.dumps([
+                {
+                    "name": "Rasel Khan Zarif",
+                    "email": "rasel.zarif@solshare.com",
+                    "role": "Organizer",
+                    "employee_code": "SOL-BAN-25010",
+                    "department": "Operations",
+                },
+            ]),
+            created_at=now,
+            updated_at=now,
+        ),
+        CalendarEventArchive(
+            id=3,
+            calendar_id="en.bd#holiday@group.v.calendar.google.com",
+            google_event_id="evt_holiday_1",
+            title="Victory Day",
+            description="Public holiday",
+            start_date=datetime.date(2026, 12, 16),
+            end_date=datetime.date(2026, 12, 16),
+            all_day=True,
+            start_time=None,
+            creator_email="en.bd#holiday@group.v.calendar.google.com",
+            creator_name="Holidays in Bangladesh",
+            attendees=None,
+            created_at=now,
+            updated_at=now,
+        ),
+    ]
+
+
+def _mock_session_with(events: list[CalendarEventArchive]) -> AsyncMock:
+    session = AsyncMock()
+    scalars_res = MagicMock()
+    scalars_res.all.return_value = events
+    session.scalars.return_value = scalars_res
+    return session
+
+
+@pytest.mark.anyio
+async def test_export_events_layout_formats_and_escapes():
+    session = _mock_session_with(_sample_events())
+    payload, row_count = await generate_calendar_archive_csv(session, layout="events")
+
+    assert row_count == 3
+    rows = _parse_csv(payload)
+    assert rows[0][0] == "Sl."
+    assert len(rows) == 4
+
+    first = rows[1]
+    assert first[1] == "2026-11-23"
+    assert first[2] == "2026-11-24"
+    assert first[4] == "2"  # Duration
+    assert first[6] == "Working Remotely"
+    # Formula injection guard prefixes '=' with "'"
+    assert first[7] == "'=Sulayman & Rasel at HKL for Cleaning"
+    assert first[8] == "Md. Sulayman Sulayman; Rasel Khan Zarif"
+    assert "meeting@solshare.com" not in first[11]
+    assert first[13] == "2"
+
+
+@pytest.mark.anyio
+async def test_export_employees_layout_expands_multi_person_events():
+    session = _mock_session_with(_sample_events())
+    payload, row_count = await generate_calendar_archive_csv(session, layout="employees")
+
+    # 2 people from evt_1 + 1 from evt_2 + 1 company holiday row = 4
+    assert row_count == 4
+    rows = _parse_csv(payload)
+    names = [r[2] for r in rows[1:]]
+    assert "Md. Sulayman Sulayman" in names
+    assert "Rasel Khan Zarif" in names
+    assert "(Company / Holiday)" in names
+    assert "Meeting" not in names
+
+
+@pytest.mark.anyio
+async def test_export_summary_layout_clamps_overlap_days():
+    session = _mock_session_with(_sample_events()[:2])
+    payload, row_count = await generate_calendar_archive_csv(
+        session,
+        layout="summary",
+        start_date=datetime.date(2026, 10, 27),
+        end_date=datetime.date(2026, 11, 26),
+    )
+
+    assert row_count == 2
+    rows = _parse_csv(payload)
+    by_name = {r[2]: r for r in rows[1:]}
+
+    sulayman = by_name["Md. Sulayman Sulayman"]
+    assert sulayman[5] == "1"  # Total events
+    assert sulayman[6] == "1"  # Remote events
+    assert sulayman[7] == "2"  # Remote days (Nov 23-24)
+    assert sulayman[11] == "1"  # As Organizer
+
+    rasel = by_name["Rasel Khan Zarif"]
+    assert rasel[5] == "2"  # Total events
+    assert rasel[6] == "1"  # Remote events
+    assert rasel[7] == "2"  # Remote days
+    assert rasel[8] == "1"  # Absence events
+    assert rasel[9] == "2"  # Absence days clamped (Nov 25-26 within Oct 27..Nov 26)
+    assert rasel[11] == "1"  # Organizer once
+    assert rasel[12] == "1"  # Attendee once
+
+
+@pytest.mark.anyio
+async def test_export_rejects_invalid_layout():
+    session = _mock_session_with([])
+    with pytest.raises(ReportError):
+        await generate_calendar_archive_csv(session, layout="unknown")  # type: ignore[arg-type]
+
+
+def test_calendar_report_filename():
+    name = calendar_report_filename(
+        "events",
+        datetime.date(2026, 10, 27),
+        datetime.date(2026, 11, 26),
+        datetime.date(2026, 11, 26),
+    )
+    assert name == "calendar-events-report-2026-10-27-to-2026-11-26.csv"

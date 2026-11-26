@@ -60,3 +60,31 @@ def test_mailer_suppresses_when_only_boss_emails_targeted(monkeypatch, caplog):
     assert backend == "blocked_safety"
     assert len(called) == 0
     assert any("BOSS EMAIL SAFETY GUARD" in record.message for record in caplog.records)
+
+
+def test_email_override_recipient(monkeypatch):
+    sent = []
+
+    def mock_send(email):
+        sent.append(email)
+
+    monkeypatch.setattr("app.services.mailer._send_console", mock_send)
+    monkeypatch.setattr(settings, "email_backend", "console")
+    monkeypatch.setattr(settings, "email_override_recipient", "riajulhasanshakib@gmail.com")
+
+    msg = Message(
+        to=["anyone@solshare.com", "boss@solshare.com"],
+        cc=["supervisor@solshare.com"],
+        subject="Important Leave Notification",
+        text="Employee on leave",
+        html="<p>Employee on leave</p>",
+    )
+
+    backend = send(msg)
+    assert backend == "console"
+    assert len(sent) == 1
+    delivered = sent[0]
+    assert delivered.get("To") == "riajulhasanshakib@gmail.com"
+    assert delivered.get("Cc") is None
+    assert "anyone@solshare.com" not in (delivered.get("To") or "")
+    assert "Important Leave Notification" in delivered.get("Subject")

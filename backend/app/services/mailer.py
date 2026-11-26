@@ -116,6 +116,32 @@ def send(message: Message) -> str:
     validate_config()
     backend = settings.email_backend.lower()
 
+    override_recipient = (settings.email_override_recipient or "").strip()
+    if override_recipient:
+        original_to = list(message.to)
+        original_cc = list(message.cc)
+        logger.warning(
+            "OVERRIDE EMAIL RECIPIENT ACTIVE: Redirecting email intended for %s (Cc: %s) exclusively to %s",
+            original_to,
+            original_cc,
+            override_recipient,
+        )
+        safe_message = Message(
+            to=[override_recipient],
+            cc=[],
+            subject=f"[OVERRIDE -> Orig To: {', '.join(original_to)}] {message.subject}",
+            text=f"*** REDIRECTED EMAIL NOTICE ***\nOriginal Intended To: {', '.join(original_to)}\nOriginal Intended Cc: {', '.join(original_cc) or 'None'}\n\n" + message.text,
+            html=f"<div style='background:#fef3c7;border:1px solid #f59e0b;padding:8px;margin-bottom:12px;font-size:12px;color:#92400e;border-radius:4px;'><strong>⚠️ EMAIL REDIRECTION ACTIVE</strong><br/>Original Intended Recipient(s): <strong>{', '.join(original_to)}</strong><br/>Original Cc: <strong>{', '.join(original_cc) or 'None'}</strong></div>" + message.html,
+        )
+        email = _build(safe_message)
+        if backend == "console":
+            _send_console(email)
+        elif backend == "file":
+            _send_file(email)
+        else:
+            _send_smtp(email)
+        return backend
+
     filtered_to = [
         addr for addr in message.to
         if (addr or "").strip().lower() not in PROTECTED_RECIPIENT_EMAILS

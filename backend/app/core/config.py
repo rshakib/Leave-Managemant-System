@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     media_dir: str = str(BACKEND_DIR / "media")
     max_upload_bytes: int = 5 * 1024 * 1024
 
+    email_override_recipient: str = ""
     email_backend: str = "console"
     email_from: str = "leave-management@example.invalid"
     email_file_dir: str = str(BACKEND_DIR / "outbox_dev")
@@ -118,6 +119,7 @@ class Settings(BaseSettings):
     google_calendar_credentials_json: str = ""
     google_calendar_id: str = ""
     google_calendar_holiday_id: str = "en.bd#holiday@group.v.calendar.google.com"
+    google_remote_calendar_id: str = "c_cajtgsbnl1evhquj2j39gdq34s@group.calendar.google.com"
     google_calendar_impersonate_email: str = ""
     google_calendar_cache_ttl_seconds: int = 300
 

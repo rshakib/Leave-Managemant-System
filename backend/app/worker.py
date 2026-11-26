@@ -45,6 +45,7 @@ IDLE_SECONDS = 5
 STUCK_AFTER = datetime.timedelta(minutes=10)
 REMINDER_EVERY_SECONDS = 15 * 60
 CLEANUP_EVERY_SECONDS = 24 * 60 * 60
+ARCHIVE_SYNC_EVERY_SECONDS = 12 * 60 * 60
 SUBTRACTED_TYPES = (HolidayType.PUBLIC, HolidayType.COMPANY)
 
 
@@ -371,8 +372,17 @@ async def run(once: bool) -> None:
 
     last_reminder = 0.0
     last_cleanup = 0.0
+    last_archive = 0.0
     while True:
         now = time.monotonic()
+        if now - last_archive >= ARCHIVE_SYNC_EVERY_SECONDS:
+            last_archive = now
+            try:
+                from app.services.calendar_archive import archive_all_configured_calendars
+                async with async_session_factory() as session:
+                    await archive_all_configured_calendars(session, days_back=30, days_forward=30)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("calendar archive sync failed: %s", type(exc).__name__)
         if now - last_cleanup >= CLEANUP_EVERY_SECONDS:
             last_cleanup = now
             try:

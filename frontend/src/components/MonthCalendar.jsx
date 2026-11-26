@@ -222,28 +222,28 @@ export default function MonthCalendar() {
           <>
             <div className="lms-month__legend mb-2">
               <span>
-                <span className="lms-month__dot" style={{ background: '#fff' }} />
+                <span className="lms-month__dot is-working" />
                 Working {counts.WORKING}
               </span>
               <span>
-                <span className="lms-month__dot" style={{ background: '#f7f3ec' }} />
+                <span className="lms-month__dot is-weekend" />
                 Weekend {counts.WEEKEND}
               </span>
               <span>
-                <span className="lms-month__dot" style={{ background: '#cc3300' }} />
+                <span className="lms-month__dot is-holiday" />
                 Holiday {counts.HOLIDAY}
               </span>
               <span>
-                <span className="lms-month__dot" style={{ background: '#1f9d55' }} />
+                <span className="lms-month__dot is-approved" />
                 My leave {myLeaveCounts.APPROVED}
               </span>
               <span>
-                <span className="lms-month__dot" style={{ background: '#f79020' }} />
+                <span className="lms-month__dot is-pending" />
                 Pending {myLeaveCounts.PENDING}
               </span>
               {gcal.enabled && (
                 <span>
-                  <span className="lms-month__dot" style={{ background: '#3b82f6' }} />
+                  <span className="lms-month__dot is-gcal" />
                   Google event {gcal.events.length}
                 </span>
               )}
@@ -282,16 +282,19 @@ export default function MonthCalendar() {
                 const shownHolidays = titles.slice(0, 2)
                 const remainingSlots = Math.max(0, 2 - shownHolidays.length)
                 const shownEvents = dayEvents.slice(0, remainingSlots)
+                const isHoliday = kind === 'HOLIDAY' || shownHolidays.length > 0
+                const isGcalEvent = shownEvents.length > 0 && !isHoliday
                 return (
                   <div
                     key={dayIso}
                     className={[
                       'lms-month__cell',
                       kind === 'WEEKEND' ? 'is-weekend' : '',
-                      kind === 'HOLIDAY' ? 'is-holiday' : '',
-                      isToday ? 'is-today' : '',
+                      isHoliday ? 'is-holiday' : '',
+                      isGcalEvent ? 'is-gcal-day' : '',
                       leave?.status === 'APPROVED' ? 'is-leave-approved' : '',
                       leave?.status === 'PENDING' ? 'is-leave-pending' : '',
+                      isToday ? 'is-today' : '',
                     ]
                       .filter(Boolean)
                       .join(' ')}
@@ -309,34 +312,54 @@ export default function MonthCalendar() {
                         .join(' · ') || undefined
                     }
                   >
-                    <span
-                      className={[
-                        'lms-month__num',
-                        kind === 'WEEKEND' ? 'is-weekend' : '',
-                        kind === 'HOLIDAY' ? 'is-holiday' : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                    >
-                      {day}
-                    </span>
-                    {shownHolidays.map((row) => (
+                    <div className="lms-month__cell-header">
                       <span
-                        key={row.id}
-                        className={`lms-month__tag${row.type === 'OPTIONAL' ? ' is-optional' : ''}`}
+                        className={[
+                          'lms-month__num',
+                          kind === 'WEEKEND' ? 'is-weekend' : '',
+                          isHoliday ? 'is-holiday' : '',
+                          isGcalEvent ? 'is-gcal' : '',
+                          isToday ? 'is-today-badge' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
                       >
-                        {row.title}
+                        {day}
                       </span>
-                    ))}
-                    {shownEvents.map((ev, evIdx) => (
-                      <span
-                        key={`${ev.event_id}-${evIdx}`}
-                        className="lms-month__tag is-gcal"
-                      >
-                        {ev.start_time ? `${ev.start_time} ` : ''}
-                        {ev.title}
-                      </span>
-                    ))}
+                    </div>
+                    <div className="lms-month__tags">
+                      {leave && (
+                        <div
+                          className={`lms-month__tag is-leave ${
+                            leave.status === 'APPROVED' ? 'is-approved' : 'is-pending'
+                          }`}
+                          title={`${leave.status === 'APPROVED' ? 'Leave' : 'Pending leave'}: ${leave.label}`}
+                        >
+                          <span className="lms-month__tag-text">{leave.label}</span>
+                        </div>
+                      )}
+                      {shownHolidays.map((row) => (
+                        <div
+                          key={row.id}
+                          className={`lms-month__tag ${row.type === 'OPTIONAL' ? 'is-optional' : 'is-holiday'}`}
+                          title={row.title}
+                        >
+                          <span className="lms-month__tag-text">{row.title}</span>
+                        </div>
+                      ))}
+                      {shownEvents.map((ev, evIdx) => (
+                        <div
+                          key={`${ev.event_id}-${evIdx}`}
+                          className="lms-month__tag is-gcal"
+                          title={ev.title}
+                        >
+                          <span className="lms-month__tag-text">
+                            {ev.start_time ? `${ev.start_time} ` : ''}
+                            {ev.title}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )
               })}

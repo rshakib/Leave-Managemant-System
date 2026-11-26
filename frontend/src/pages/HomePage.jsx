@@ -22,9 +22,17 @@ function greetingFor(date) {
 }
 
 function Stat({ icon, tint, label, value, hint, to }) {
+  const isHex = tint?.startsWith?.('#')
   const body = (
     <div className="lms-stat">
-      <span className="lms-stat__icon" style={{ background: tint }}>
+      <span
+        className="lms-stat__icon"
+        style={{
+          background: isHex ? `${tint}14` : tint,
+          color: tint,
+          border: isHex ? `1px solid ${tint}26` : undefined,
+        }}
+      >
         <Icon name={icon} size={20} />
       </span>
       <div>
@@ -208,7 +216,7 @@ export default function HomePage() {
         <Col sm={6} xl={3}>
           <Stat
             icon="balance"
-            tint="#f79020"
+            tint="#f97316"
             label="Available days"
             value={days(totalAvailable)}
             hint={`${balances.length} leave type(s)`}
@@ -218,7 +226,7 @@ export default function HomePage() {
         <Col sm={6} xl={3}>
           <Stat
             icon="calendar"
-            tint="#131313"
+            tint="#475569"
             label="Days used"
             value={days(totalUsed)}
             hint={activeYear ? `in ${activeYear.name}` : 'no active year'}
@@ -227,7 +235,7 @@ export default function HomePage() {
         <Col sm={6} xl={3}>
           <Stat
             icon="list"
-            tint="#b45309"
+            tint="#d97706"
             label="My pending requests"
             value={pendingMine}
             hint="waiting for an approver"
@@ -238,7 +246,7 @@ export default function HomePage() {
           <Col sm={6} xl={3}>
             <Stat
               icon="check"
-              tint="#cc3300"
+              tint="#dc2626"
               label="Waiting for me"
               value={pendingApprovals}
               hint="requests to decide"
@@ -249,7 +257,7 @@ export default function HomePage() {
           <Col sm={6} xl={3}>
             <Stat
               icon="users"
-              tint="#0f766e"
+              tint="#0d9488"
               label="My approvers"
               value={approvers.length}
               hint="people who decide my leave"

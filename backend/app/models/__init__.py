@@ -54,8 +54,11 @@ from app.models.leave_request import (
 from app.models.leave_type import AccrualMode, LeaveType
 from app.models.leave_year import LeaveYear
 from app.models.weekend_setting import WeekendSetting
+from app.models.calendar_event import CalendarEventArchive, CalendarEventArchiveRead
 
 __all__ = [
+    "CalendarEventArchive",
+    "CalendarEventArchiveRead",
     "Division",
     "LeaveBalanceAdjustment",
     "AdjustmentField",

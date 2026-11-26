@@ -35,6 +35,7 @@ const SECTIONS = [
       { to: '/approvers', label: 'Approvers', icon: 'workflow', roles: ['ADMIN'] },
       { to: '/assignments', label: 'Assignments', icon: 'sliders', roles: ['ADMIN'] },
       { to: '/calendar-settings', label: 'Calendar settings', icon: 'calendar', roles: ['ADMIN'] },
+      { to: '/admin/calendar-archive', label: 'Calendar Archive', icon: 'calendar', roles: ['ADMIN'] },
       { to: '/divisions', label: 'Divisions', icon: 'building', roles: ['ADMIN'] },
       { to: '/departments', label: 'Departments', icon: 'layers', roles: ['ADMIN'] },
       { to: '/employees', label: 'Employees', icon: 'users', roles: ['ADMIN'] },
@@ -143,9 +144,6 @@ export default function Layout() {
     <div className="lms-shell">
       <aside className={`lms-sidebar${sidebarOpen ? ' is-open' : ''}`}>
         <Link to="/" className="lms-sidebar__brand">
-          <span className="lms-brand-mark">
-            <Icon name="sun" size={18} />
-          </span>
           <span className="lms-brand-text">
             <span className="lms-brand-name">SOLshare</span>
             <span className="lms-brand-sub">Leave Management</span>

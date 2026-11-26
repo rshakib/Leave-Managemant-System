@@ -3,7 +3,6 @@ import {
   Alert,
   Badge,
   Button,
-  ButtonGroup,
   Card,
   Col,
   Form,
@@ -28,42 +27,11 @@ function days(value) {
   return Number.isFinite(number) ? number.toFixed(2) : '-'
 }
 
-function pct(part, whole) {
-  if (!whole || whole <= 0) return 0
-  return Math.max(0, Math.min(100, (part / whole) * 100))
-}
-
 function getInitials(name) {
   if (!name) return '?'
   const parts = name.trim().split(/\s+/)
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-}
-
-function BalanceBar({ used, pending, available, entitlement }) {
-  const total =
-    Number(entitlement) ||
-    Number(used) + Number(pending) + Number(available) ||
-    1
-  return (
-    <div className="lms-bar" style={{ minWidth: '70px', height: '6px' }}>
-      <span
-        className="lms-bar__seg is-used"
-        style={{ width: `${pct(used, total)}%` }}
-        title={`Used: ${days(used)}`}
-      />
-      <span
-        className="lms-bar__seg is-pending"
-        style={{ width: `${pct(pending, total)}%` }}
-        title={`Pending: ${days(pending)}`}
-      />
-      <span
-        className="lms-bar__seg is-free"
-        style={{ width: `${pct(available, total)}%` }}
-        title={`Available: ${days(available)}`}
-      />
-    </div>
-  )
 }
 
 const EMPTY_ASSIGN = { employee_ids: [], leave_type_ids: [], allocated_days: '' }

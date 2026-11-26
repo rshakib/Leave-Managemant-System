@@ -29,6 +29,9 @@ class ParsedCalendarEvent:
     start_time: str | None = None
     description: str | None = None
     html_link: str | None = None
+    creator_email: str | None = None
+    creator_name: str | None = None
+    attendees: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -111,6 +114,27 @@ def parse_google_event(raw: dict, tz_name: str = "UTC") -> ParsedCalendarEvent |
     event_id = str(raw.get("id") or f"{title}:{start}")
     html_link = raw.get("htmlLink") if isinstance(raw.get("htmlLink"), str) else None
 
+    creator_data = raw.get("creator") or {}
+    organizer_data = raw.get("organizer") or {}
+
+    creator_email = (
+        (creator_data.get("email") or "").strip()
+        or (organizer_data.get("email") or "").strip()
+        or None
+    )
+    # Only take creator's actual personal displayName, not the generic calendar organizer name
+    creator_name = (creator_data.get("displayName") or "").strip() or None
+
+    attendees_list = []
+    for att in (raw.get("attendees") or []):
+        if not isinstance(att, dict):
+            continue
+        att_email = (att.get("email") or "").strip()
+        att_name = (att.get("displayName") or "").strip() or None
+        if att_email:
+            attendees_list.append({"email": att_email, "name": att_name})
+    attendees_tuple = tuple(attendees_list)
+
     if "date" in start and start["date"]:
         start_date = datetime.date.fromisoformat(str(start["date"])[:10])
         if end.get("date"):
@@ -129,6 +153,9 @@ def parse_google_event(raw: dict, tz_name: str = "UTC") -> ParsedCalendarEvent |
             start_time=None,
             description=description,
             html_link=html_link,
+            creator_email=creator_email,
+            creator_name=creator_name,
+            attendees=attendees_tuple,
         )
 
     if "dateTime" in start and start["dateTime"]:
@@ -156,6 +183,9 @@ def parse_google_event(raw: dict, tz_name: str = "UTC") -> ParsedCalendarEvent |
             start_time=start_time,
             description=description,
             html_link=html_link,
+            creator_email=creator_email,
+            creator_name=creator_name,
+            attendees=attendees_tuple,
         )
 
     return None

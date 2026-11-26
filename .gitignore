@@ -34,3 +34,4 @@ sol-telemetry-key.json
 *-service-account*.json
 secrets/*
 !secrets/.gitkeep
+sol-telemetry-prod-3226e12f3e44.json

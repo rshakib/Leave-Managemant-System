@@ -22,10 +22,6 @@ export default function ResetPasswordPage() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
 
-  if (user) {
-    return <Navigate to="/" replace />
-  }
-
   useEffect(() => {
     if (!token) {
       setVerifying(false)
@@ -64,6 +60,10 @@ export default function ResetPasswordPage() {
       active = false
     }
   }, [token])
+
+  if (user) {
+    return <Navigate to="/" replace />
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()

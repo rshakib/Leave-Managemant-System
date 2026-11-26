@@ -9,6 +9,7 @@ import ReportsPage from './pages/ReportsPage.jsx'
 import AdminLeaveRequestsPage from './pages/AdminLeaveRequestsPage.jsx'
 import ApprovalsInboxPage from './pages/ApprovalsInboxPage.jsx'
 import ApproversPage from './pages/ApproversPage.jsx'
+import CalendarArchivePage from './pages/CalendarArchivePage.jsx'
 import CalendarSettingsPage from './pages/CalendarSettingsPage.jsx'
 import DepartmentsPage from './pages/DepartmentsPage.jsx'
 import DivisionsPage from './pages/DivisionsPage.jsx'
@@ -64,6 +65,7 @@ export default function App() {
             <Route path="admin/audit-log" element={<AdminAuditLogPage />} />
             <Route path="admin/leave-requests" element={<AdminLeaveRequestsPage />} />
             <Route path="assignments" element={<LeaveAssignmentsPage />} />
+            <Route path="admin/calendar-archive" element={<CalendarArchivePage />} />
             <Route path="calendar-settings" element={<CalendarSettingsPage />} />
             <Route path="divisions" element={<DivisionsPage />} />
             <Route path="departments" element={<DepartmentsPage />} />

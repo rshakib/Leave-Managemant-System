@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Alert,
   Button,
@@ -347,7 +348,17 @@ export default function CalendarSettingsPage() {
 
   return (
     <>
-      <h1 className="h3 mb-3">Calendar settings</h1>
+      <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <h1 className="h3 mb-0">Calendar settings</h1>
+        <Button
+          as={Link}
+          to="/admin/calendar-archive"
+          variant="outline-primary"
+          size="sm"
+        >
+          View Google Calendar Archive →
+        </Button>
+      </div>
 
       {error && (
         <Alert variant="danger" dismissible onClose={() => setError('')}>

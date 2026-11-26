@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, Form, Spinner } from 'react-bootstrap'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
-import Icon from '../components/Icon.jsx'
 import { errorMessage, retryAfterSeconds } from '../api/client'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { getSafeRedirectPath } from '../auth/redirectUtils.js'
@@ -55,10 +54,7 @@ export default function LoginPage() {
     <div className="lms-login">
       <div className="lms-login__card">
         <div className="text-center mb-4">
-          <span className="lms-brand-mark">
-            <Icon name="sun" size={20} />
-          </span>
-          <div className="lms-brand-name mt-2">SOLshare</div>
+          <div className="lms-brand-name">SOLshare</div>
           <div className="lms-brand-sub">Leave Management</div>
         </div>
 

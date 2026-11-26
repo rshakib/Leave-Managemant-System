@@ -57,4 +57,7 @@ AUDIT_REGISTRY: dict[str, str] = {
         "exempt: a delivery retry is a SYSTEM action, already recorded on the "
         "email row and in email_attempt (DECISIONS D-148)"
     ),
+    "POST /calendar/archive/sync": (
+        "exempt: read-only sync from external Google Calendar into archive cache table."
+    ),
 }
