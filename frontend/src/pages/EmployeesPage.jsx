@@ -15,7 +15,7 @@ const EMPTY_FORM = {
   phone: '',
   designation: '',
   joining_date: '',
-  password: '',
+  password: '123456',
   division_id: '',
   department_id: '',
   supervisor_id: '',
@@ -61,7 +61,7 @@ function toPayload(form, isEdit) {
   }
   if (!isEdit) {
     payload.employee_code = form.employee_code
-    payload.password = form.password
+    payload.password = form.password || '123456'
   } else if (form.password !== '') {
     // Only send a password when the admin actually typed a new one.
     payload.password = form.password
@@ -327,11 +327,15 @@ export default function EmployeesPage() {
               onChange={(event) =>
                 setForm({ ...form, password: event.target.value })
               }
-              minLength={8}
+              minLength={isEdit ? 8 : 6}
               autoComplete="new-password"
-              required={!isEdit}
+              required={false}
             />
-            <Form.Text className="text-muted">At least 8 characters.</Form.Text>
+            <Form.Text className="text-muted">
+              {isEdit
+                ? 'At least 8 characters.'
+                : 'Default: 123456 (employee must change it on 1st login).'}
+            </Form.Text>
           </Form.Group>
         </Col>
         <Col md={6}>

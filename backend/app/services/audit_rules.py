@@ -23,6 +23,7 @@ ENTITY_TYPES = frozenset(
         "leave_curtailment",
         "report",
         "email",
+        "seed",
     }
 )
 

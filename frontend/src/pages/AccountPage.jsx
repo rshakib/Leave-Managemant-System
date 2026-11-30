@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import api, { errorMessage } from '../api/client'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
+import { showErrorPopup } from '../utils/errorPopup.js'
 
 export default function AccountPage() {
   const { user, logoutAll, mustChangePassword, refreshUser } = useAuth()
@@ -81,7 +82,9 @@ export default function AccountPage() {
     setProblems([])
 
     if (next !== confirm) {
-      setError('The two new passwords do not match.')
+      const msg = 'The two new passwords do not match.'
+      setError(msg)
+      showErrorPopup(msg, { title: 'Validation Error' })
       return
     }
 

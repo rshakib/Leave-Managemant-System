@@ -11,7 +11,7 @@ from app.services.email_rules import plan_emails
 async def enqueue_events(
     session: AsyncSession, event, facts: dict
 ) -> int:
-    if event == "REMINDER" and not settings.enable_approval_reminders:
+    if event == "REMINDER":
         return 0
 
     specs = plan_emails(event, facts)
@@ -105,9 +105,11 @@ async def build_facts(
     from app.models.employee import Employee
     from app.models.leave_request import LeaveRequestApproval
     from app.models.leave_type import LeaveType
+    from app.services.notification_recipients import active_recipient_employees
 
     employee = await session.get(Employee, request.employee_id)
     leave_type = await session.get(LeaveType, request.leave_type_id)
+    watchers = await active_recipient_employees(session, request.employee_id)
     rows = (
         await session.scalars(
             select(LeaveRequestApproval)
@@ -174,6 +176,9 @@ async def build_facts(
         ],
         "notify_cc_admin_emails": settings.notify_cc_admin_emails_list,
         "notify_cc_admins_on_final": settings.notify_cc_admins_on_final,
+        "notification_recipient_emails": [
+            person.email for person in watchers if person.email
+        ],
     }
     if balances is not None:
         facts["balances"] = balances

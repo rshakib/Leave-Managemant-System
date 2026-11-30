@@ -48,6 +48,10 @@ class Employee(BaseModel, SQLModel, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
     )
+    can_import_data: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
 
 
 class EmployeeRole(SQLModel, table=True):
@@ -86,7 +90,7 @@ class EmployeeBase(SQLModel):
 
 class EmployeeCreate(EmployeeBase):
     employee_code: str = Field(min_length=1, max_length=50)
-    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=128)
+    password: str = Field(default="123456", min_length=6, max_length=128)
     roles: list[Role] = Field(default_factory=lambda: [Role.EMPLOYEE])
     must_change_password: bool = True
 
@@ -121,6 +125,14 @@ class EmployeeRead(EmployeeBase):
     roles: list[Role] = Field(default_factory=list)
     must_change_password: bool = False
     is_supervisor: bool = False
+    can_import_data: bool = False
+    is_super_admin: bool = False
+
+
+def is_super_admin_employee(employee: Employee) -> bool:
+    code = (getattr(employee, "employee_code", None) or "").strip().upper()
+    email = (getattr(employee, "email", None) or "").strip().lower()
+    return code == "ADMIN" or email == "admin@solshare.com"
 
 
 _ROLE_ORDER = {Role.ADMIN: 0, Role.EMPLOYEE: 1, Role.APPROVER: 2}
@@ -145,5 +157,9 @@ def employee_to_read(
     is_supervisor: bool = False,
 ) -> EmployeeRead:
     return EmployeeRead.model_validate(employee).model_copy(
-        update={"roles": unique_roles(roles), "is_supervisor": is_supervisor}
+        update={
+            "roles": unique_roles(roles),
+            "is_supervisor": is_supervisor,
+            "is_super_admin": is_super_admin_employee(employee),
+        }
     )

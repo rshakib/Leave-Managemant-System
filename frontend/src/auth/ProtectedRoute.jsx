@@ -7,7 +7,7 @@ import { buildLoginUrl } from './redirectUtils.js'
 
 // Blocks a route until the user is known to be logged in. With `roles` or
 // `requireSupervisor`, blocks users who lack the required access.
-export default function ProtectedRoute({ roles, requireSupervisor = false }) {
+export default function ProtectedRoute({ roles, requireSupervisor = false, requireDataImport = false }) {
   const { user, loading } = useAuth()
   const location = useLocation()
 
@@ -27,8 +27,11 @@ export default function ProtectedRoute({ roles, requireSupervisor = false }) {
   const hasRole = !roles?.length || roles.some((role) => user.roles?.includes(role))
   const hasSupervisor =
     !requireSupervisor || Boolean(user.is_supervisor || user.roles?.includes('ADMIN'))
+  const hasDataImport =
+    !requireDataImport ||
+    Boolean(user.is_super_admin || user.can_import_data || user.roles?.includes('ADMIN'))
 
-  if (!hasRole || !hasSupervisor) {
+  if (!hasRole || !hasSupervisor || !hasDataImport) {
     return <AccessState variant="restricted" />
   }
 

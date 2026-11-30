@@ -1,0 +1,15 @@
+Hello,
+
+FYI: {{ employee_name }} has submitted a leave request in the Leave Management System.
+
+  Leave type : {{ leave_type_name }} ({{ leave_type_code }})
+  Dates      : {{ start_date }} to {{ end_date }}
+  Day type   : {{ day_type }}
+  Days       : {{ chargeable_days }}
+  Reason     : {{ reason_short }}
+
+View in the application:
+{{ app_link }}
+
+You are receiving this because you are listed as a notification recipient for {{ employee_name }}.
+-- Leave Management System

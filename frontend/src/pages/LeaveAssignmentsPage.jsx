@@ -19,6 +19,7 @@ import AdjustmentHistoryModal from '../components/AdjustmentHistoryModal.jsx'
 import Icon from '../components/Icon.jsx'
 import NoOptions from '../components/NoOptions.jsx'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
+import { showErrorPopup } from '../utils/errorPopup.js'
 
 // Decimals arrive from the API as strings (e.g. "20.00"). Format for display
 // only — never do floating-point maths on day/money values in the browser.
@@ -218,7 +219,9 @@ export default function LeaveAssignmentsPage() {
     const employeeIds = assignForm.employee_ids
     const typeIds = assignForm.leave_type_ids
     if (employeeIds.length === 0 || typeIds.length === 0) {
-      setError('Please select at least one employee and at least one leave type.')
+      const msg = 'Please select at least one employee and at least one leave type.'
+      setError(msg)
+      showErrorPopup(msg, { title: 'Selection Required' })
       return
     }
 
@@ -286,7 +289,9 @@ export default function LeaveAssignmentsPage() {
           .filter((employee) => employee.is_active !== false)
           .map((employee) => employee.id)
         if (payload.employee_ids.length === 0) {
-          setError('There is no active employee to assign.')
+          const msg = 'There is no active employee to assign.'
+          setError(msg)
+          showErrorPopup(msg, { title: 'No Active Employees' })
           return
         }
       }

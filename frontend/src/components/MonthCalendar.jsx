@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Card, Form, Spinner } from 'react-bootstrap'
 
 import api, { errorMessage } from '../api/client'
+import Icon from './Icon.jsx'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
 
 // A full month at a glance: weekends, holidays and the chargeable days, for the
@@ -140,7 +141,14 @@ export default function MonthCalendar() {
     for (let day = 1; day <= month.daysInMonth; day += 1) {
       cells.push(day)
     }
+    while (cells.length % 7 !== 0) {
+      cells.push(null)
+    }
   }
+
+  const [currentYear, currentMonth] = todayIso.split('-').map(Number)
+  const isCurrentMonth =
+    cursor.year === currentYear && cursor.month === currentMonth
 
   const isoForDay = (day) =>
     month ? iso(new Date(Date.UTC(cursor.year, cursor.month - 1, day))) : ''
@@ -158,10 +166,28 @@ export default function MonthCalendar() {
   })
 
   return (
-    <Card className="h-100">
-      <Card.Header className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span>Calendar</span>
-        <div className="d-flex align-items-center gap-1">
+    <Card className="h-100 border-0 shadow-sm">
+      <Card.Header className="bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+        <div className="d-flex align-items-center gap-2">
+          <span
+            className="rounded-2 d-inline-flex align-items-center justify-content-center"
+            style={{ width: 28, height: 28, backgroundColor: '#fff7ed', color: '#f79020' }}
+          >
+            <Icon name="calendar" size={16} />
+          </span>
+          <span className="fw-bold text-dark">Calendar</span>
+        </div>
+        <div className="d-flex align-items-center gap-1 flex-wrap">
+          {!isCurrentMonth && (
+            <Button
+              size="sm"
+              variant="outline-primary"
+              className="me-1 fw-medium"
+              onClick={() => setCursor({ year: currentYear, month: currentMonth })}
+            >
+              Today
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline-secondary"
@@ -368,21 +394,22 @@ export default function MonthCalendar() {
             {gcal.enabled && gcal.events.length > 0 && (
               <div className="lms-gcal-list">
                 <div className="d-flex justify-content-between align-items-center mb-2">
-                  <span className="small fw-semibold">
+                  <span className="small fw-semibold text-dark d-inline-flex align-items-center gap-2">
+                    <span className="lms-month__dot is-gcal" />
                     Google Calendar{gcal.calendarSummary ? ` · ${gcal.calendarSummary}` : ''}
                   </span>
-                  <span className="text-muted small">
+                  <span className="badge bg-light text-secondary border fw-normal">
                     {gcal.events.length} event{gcal.events.length === 1 ? '' : 's'} this month
                   </span>
                 </div>
                 <div className="lms-gcal-list__items">
                   {gcal.events.map((ev, idx) => (
                     <div className="lms-gcal-list__row" key={`${ev.date}-${ev.event_id}-${idx}`}>
-                      <span className="text-muted text-nowrap">{ev.date}</span>
+                      <span className="lms-gcal-list__date">{ev.date}</span>
                       {ev.start_time && (
                         <span className="badge bg-light text-dark border">{ev.start_time}</span>
                       )}
-                      <span className="fw-medium">{ev.title}</span>
+                      <span className="fw-medium text-dark">{ev.title}</span>
                     </div>
                   ))}
                 </div>

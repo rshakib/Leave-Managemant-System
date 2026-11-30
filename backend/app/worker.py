@@ -45,7 +45,7 @@ IDLE_SECONDS = 5
 STUCK_AFTER = datetime.timedelta(minutes=10)
 REMINDER_EVERY_SECONDS = 15 * 60
 CLEANUP_EVERY_SECONDS = 24 * 60 * 60
-ARCHIVE_SYNC_EVERY_SECONDS = 12 * 60 * 60
+ARCHIVE_SYNC_EVERY_SECONDS = 5 * 60
 SUBTRACTED_TYPES = (HolidayType.PUBLIC, HolidayType.COMPANY)
 
 
@@ -132,9 +132,9 @@ async def _mark_failed(
 
 async def _deliver(item: dict) -> None:
     backend = settings.email_backend.lower()
-    if item.get("event_type") == "REMINDER" and not settings.enable_approval_reminders:
+    if item.get("event_type") == "REMINDER":
         logger.info(
-            "Suppressed sending outbox #%s (REMINDER): approval reminders are disabled.",
+            "Suppressed sending outbox #%s (REMINDER): approval reminder/warning system removed.",
             item.get("id"),
         )
         await _mark_sent(item["id"], "suppressed")
@@ -197,12 +197,8 @@ def _holiday_applies(holiday: Holiday, employee: Employee) -> bool:
 
 
 async def reminder_tick() -> int:
-    if not settings.enable_approval_reminders:
-        logger.info(
-            "Approval reminder tick skipped: approval reminders are disabled "
-            "(enable_approval_reminders=False)."
-        )
-        return 0
+    # Approval warning/reminder emails for older unapproved requests are permanently disabled.
+    return 0
 
     today = datetime.datetime.now(zoneinfo.ZoneInfo(settings.org_timezone)).date()
     queued = 0
@@ -358,9 +354,6 @@ async def run(once: bool) -> None:
         logger.info("recovered %s stuck row(s)", recovered)
 
     if once:
-        queued = await reminder_tick()
-        if queued:
-            logger.info("reminder tick queued %s digest(s)", queued)
         total = 0
         while True:
             sent = await drain_once()
@@ -370,7 +363,6 @@ async def run(once: bool) -> None:
         logger.info("--once finished, processed %s row(s)", total)
         return
 
-    last_reminder = 0.0
     last_cleanup = 0.0
     last_archive = 0.0
     while True:
@@ -380,7 +372,12 @@ async def run(once: bool) -> None:
             try:
                 from app.services.calendar_archive import archive_all_configured_calendars
                 async with async_session_factory() as session:
-                    await archive_all_configured_calendars(session, days_back=30, days_forward=30)
+                    await archive_all_configured_calendars(
+                        session,
+                        days_back=30,
+                        days_forward=30,
+                        notify_watchers=False,
+                    )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("calendar archive sync failed: %s", type(exc).__name__)
         if now - last_cleanup >= CLEANUP_EVERY_SECONDS:
@@ -389,13 +386,6 @@ async def run(once: bool) -> None:
                 await cleanup_tick()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("cleanup tick failed: %s", type(exc).__name__)
-
-        if now - last_reminder >= REMINDER_EVERY_SECONDS:
-            last_reminder = now
-            try:
-                await reminder_tick()
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("reminder tick failed: %s", type(exc).__name__)
 
         try:
             await recover_stuck()

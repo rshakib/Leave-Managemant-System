@@ -10,6 +10,7 @@ AUDIT_REGISTRY: dict[str, str] = {
     "POST /employees": AUDITED,
     "PATCH /employees/{employee_id}": AUDITED,
     "PUT /employees/{employee_id}/approvers": AUDITED,
+    "PUT /employees/{employee_id}/notification-recipients": AUDITED,
     "POST /leave-years": AUDITED,
     "PATCH /leave-years/{year_id}": AUDITED,
     "POST /leave-years/{year_id}/activate": AUDITED,
@@ -60,4 +61,7 @@ AUDIT_REGISTRY: dict[str, str] = {
     "POST /calendar/archive/sync": (
         "exempt: read-only sync from external Google Calendar into archive cache table."
     ),
+    "POST /admin/seed/import": AUDITED,
+    "POST /admin/seed/remote-sync": AUDITED,
+    "PUT /admin/seed/permissions": AUDITED,
 }

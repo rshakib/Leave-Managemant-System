@@ -122,6 +122,7 @@ export default function CalendarArchivePage() {
 
   // Export Report Modal State
   const [showExportModal, setShowExportModal] = useState(false)
+  const [exportFormat, setExportFormat] = useState('xlsx')
   const [exportLayout, setExportLayout] = useState('events')
   const [exportPreset, setExportPreset] = useState('last30')
   const [exportStartDate, setExportStartDate] = useState(() => computePresetRange('last30').start)
@@ -131,6 +132,11 @@ export default function CalendarArchivePage() {
   const [syncBeforeExport, setSyncBeforeExport] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
+
+  // Print / PDF Executive Preview Modal State
+  const [showPreviewModal, setShowPreviewModal] = useState(false)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewData, setPreviewData] = useState(null)
 
   const loadSummary = useCallback(async () => {
     try {
@@ -263,37 +269,71 @@ export default function CalendarArchivePage() {
     setExportEndDate(range.end)
   }
 
-  const handleExportReport = async () => {
+  const buildExportParams = (includeLayout = true) => {
+    const params = {}
+    if (includeLayout) {
+      params.layout = exportLayout
+      params.format = exportFormat
+    }
+    if (exportCalendarId) params.calendar_id = exportCalendarId
+    if (exportStartDate) params.start_date = exportStartDate
+    if (exportEndDate) params.end_date = exportEndDate
+    if (exportQuery.trim()) params.q = exportQuery.trim()
+    return params
+  }
+
+  const runOptionalSyncBeforeReport = async () => {
+    if (!syncBeforeExport) return
+    await api.post('/calendar/archive/sync', null, {
+      params: { days_back: 30, days_forward: 30 },
+    })
+    await loadSummary()
+    if (viewMode === 'table') await loadEvents()
+    else await loadMonthEvents()
+  }
+
+  const handleOpenReportPreview = async () => {
+    if (exportStartDate && exportEndDate && exportStartDate > exportEndDate) {
+      setExportError('Start date cannot be after end date.')
+      return
+    }
+    setPreviewLoading(true)
+    setExportError('')
+    try {
+      await runOptionalSyncBeforeReport()
+      const { data } = await api.get('/calendar/archive/report-preview', {
+        params: buildExportParams(false),
+      })
+      setPreviewData(data)
+      setShowExportModal(false)
+      setShowPreviewModal(true)
+    } catch (err) {
+      setExportError(errorMessage(err, 'Could not load report preview.'))
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  const handleExportReport = async (overrideFormat = null) => {
     if (exportStartDate && exportEndDate && exportStartDate > exportEndDate) {
       setExportError('Start date cannot be after end date.')
       return
     }
 
+    const fmt = overrideFormat || exportFormat
     setExporting(true)
     setExportError('')
     try {
-      if (syncBeforeExport) {
-        await api.post('/calendar/archive/sync', null, {
-          params: { days_back: 30, days_forward: 30 },
-        })
-        await loadSummary()
-        if (viewMode === 'table') await loadEvents()
-        else await loadMonthEvents()
-      }
+      await runOptionalSyncBeforeReport()
 
-      const params = { layout: exportLayout }
-      if (exportCalendarId) params.calendar_id = exportCalendarId
-      if (exportStartDate) params.start_date = exportStartDate
-      if (exportEndDate) params.end_date = exportEndDate
-      if (exportQuery.trim()) params.q = exportQuery.trim()
-
+      const params = { ...buildExportParams(true), format: fmt }
       const response = await api.get('/calendar/archive/export', {
         params,
         responseType: 'blob',
       })
       const disposition = response.headers['content-disposition'] ?? ''
       const match = /filename="?([^";]+)"?/.exec(disposition)
-      const filename = match ? match[1] : `calendar-${exportLayout}-report.csv`
+      const filename = match ? match[1] : `calendar-activity-report.${fmt}`
 
       const url = window.URL.createObjectURL(response.data)
       const link = document.createElement('a')
@@ -352,7 +392,7 @@ export default function CalendarArchivePage() {
         day: 'numeric',
         year: 'numeric',
       })
-    } catch (_) {
+    } catch {
       return dateStr
     }
   }
@@ -364,7 +404,7 @@ export default function CalendarArchivePage() {
       const e = new Date((endDate || startDate) + 'T00:00:00')
       const diff = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1
       return Math.max(1, diff)
-    } catch (_) {
+    } catch {
       return 1
     }
   }
@@ -913,7 +953,7 @@ export default function CalendarArchivePage() {
                                 if (ev.attendees) {
                                   participants = typeof ev.attendees === 'string' ? JSON.parse(ev.attendees) : ev.attendees
                                 }
-                              } catch (_) {}
+                              } catch {}
                               if (!participants || participants.length === 0) {
                                 if (ev.creator_name || ev.creator_email) {
                                   participants = [{ name: ev.creator_name, email: ev.creator_email }]
@@ -1096,7 +1136,7 @@ export default function CalendarArchivePage() {
                                 if (ev.attendees) {
                                   participants = typeof ev.attendees === 'string' ? JSON.parse(ev.attendees) : ev.attendees
                                 }
-                              } catch (_) {}
+                              } catch {}
                               if (!participants || participants.length === 0) {
                                 if (ev.creator_name || ev.creator_email) {
                                   participants = [{ name: ev.creator_name, email: ev.creator_email }]
@@ -1188,7 +1228,7 @@ export default function CalendarArchivePage() {
                   ? JSON.parse(selectedEvent.attendees)
                   : selectedEvent.attendees
               }
-            } catch (_) {}
+            } catch {}
             if (!modalParticipants || modalParticipants.length === 0) {
               if (selectedEvent.creator_name || selectedEvent.creator_email) {
                 modalParticipants = [{
@@ -1389,14 +1429,14 @@ export default function CalendarArchivePage() {
       {/* 7. Export Organized Report Modal */}
       <Modal
         show={showExportModal}
-        onHide={() => !exporting && setShowExportModal(false)}
+        onHide={() => !exporting && !previewLoading && setShowExportModal(false)}
         centered
         size="lg"
       >
-        <Modal.Header closeButton={!exporting} className="border-bottom pb-2">
+        <Modal.Header closeButton={!exporting && !previewLoading} className="border-bottom pb-2">
           <Modal.Title className="h6 fw-bold d-flex align-items-center gap-2 mb-0">
             <Icon name="download" size={17} />
-            <span>Export Calendar Report (CSV)</span>
+            <span>Export Organized Calendar Report</span>
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="pt-3 pb-3">
@@ -1407,10 +1447,84 @@ export default function CalendarArchivePage() {
           )}
 
           <div className="d-flex flex-column gap-3">
+            {/* File Format Selector */}
+            <div>
+              <Form.Label className="small fw-bold text-uppercase text-muted mb-2" style={{ fontSize: '0.72rem' }}>
+                1. File Format
+              </Form.Label>
+              <Row className="g-2">
+                <Col sm={6}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setExportFormat('xlsx')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setExportFormat('xlsx')
+                      }
+                    }}
+                    className={`p-2 px-3 rounded border h-100 ${
+                      exportFormat === 'xlsx' ? 'border-primary bg-primary bg-opacity-10' : 'bg-white'
+                    }`}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <Form.Check
+                      type="radio"
+                      name="exportFormat"
+                      id="export-format-xlsx"
+                      checked={exportFormat === 'xlsx'}
+                      onChange={() => setExportFormat('xlsx')}
+                      label={
+                        <span className="fw-semibold text-dark small">
+                          Excel Workbook (.xlsx){' '}
+                          <Badge bg="success" className="ms-1" style={{ fontSize: '0.65rem' }}>
+                            Recommended
+                          </Badge>
+                        </span>
+                      }
+                    />
+                    <div className="small text-muted ms-4 mt-1" style={{ fontSize: '0.75rem' }}>
+                      Multi-sheet formatted report: Executive Summary, Department Rollup, Employee Summary, Activity Log &amp; Holidays.
+                    </div>
+                  </div>
+                </Col>
+                <Col sm={6}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setExportFormat('csv')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setExportFormat('csv')
+                      }
+                    }}
+                    className={`p-2 px-3 rounded border h-100 ${
+                      exportFormat === 'csv' ? 'border-primary bg-primary bg-opacity-10' : 'bg-white'
+                    }`}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <Form.Check
+                      type="radio"
+                      name="exportFormat"
+                      id="export-format-csv"
+                      checked={exportFormat === 'csv'}
+                      onChange={() => setExportFormat('csv')}
+                      label={<span className="fw-semibold text-dark small">CSV Spreadsheet (.csv)</span>}
+                    />
+                    <div className="small text-muted ms-4 mt-1" style={{ fontSize: '0.75rem' }}>
+                      Single plain-text UTF-8 table using the chosen sheet layout below.
+                    </div>
+                  </div>
+                </Col>
+              </Row>
+            </div>
+
             {/* Report Layout Selector */}
             <div>
               <Form.Label className="small fw-bold text-uppercase text-muted mb-2" style={{ fontSize: '0.72rem' }}>
-                1. Choose Report Format
+                2. {exportFormat === 'xlsx' ? 'Primary Sheet Focus' : 'Choose CSV Layout'}
               </Form.Label>
               <div className="d-flex flex-column gap-2">
                 {REPORT_LAYOUT_OPTIONS.map((opt) => {
@@ -1452,7 +1566,7 @@ export default function CalendarArchivePage() {
             {/* Date Range Presets + Custom */}
             <div>
               <Form.Label className="small fw-bold text-uppercase text-muted mb-2" style={{ fontSize: '0.72rem' }}>
-                2. Date Range
+                3. Date Range
               </Form.Label>
               <div className="d-flex flex-wrap gap-1 mb-2">
                 {[
@@ -1503,7 +1617,7 @@ export default function CalendarArchivePage() {
             {/* Scope Filters */}
             <div>
               <Form.Label className="small fw-bold text-uppercase text-muted mb-2" style={{ fontSize: '0.72rem' }}>
-                3. Filter (Optional)
+                4. Filter (Optional)
               </Form.Label>
               <Row className="g-2">
                 <Col sm={6}>
@@ -1548,32 +1662,204 @@ export default function CalendarArchivePage() {
             </div>
           </div>
         </Modal.Body>
-        <Modal.Footer className="border-top pt-2 pb-2">
+        <Modal.Footer className="border-top pt-2 pb-2 d-flex justify-content-between flex-wrap gap-2">
           <Button
-            variant="outline-secondary"
+            variant="outline-dark"
             size="sm"
-            onClick={() => setShowExportModal(false)}
-            disabled={exporting}
+            onClick={handleOpenReportPreview}
+            disabled={exporting || previewLoading}
+            className="d-flex align-items-center gap-1"
           >
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleExportReport}
-            disabled={exporting}
-            className="d-flex align-items-center gap-1 fw-semibold"
-          >
-            {exporting ? (
+            {previewLoading ? (
               <>
-                <Spinner size="sm" animation="border" /> Preparing CSV...
+                <Spinner size="sm" animation="border" /> Loading Preview...
               </>
             ) : (
               <>
-                <Icon name="download" size={14} /> Download CSV Report
+                <Icon name="chart" size={14} /> Preview &amp; Print / PDF
               </>
             )}
           </Button>
+          <div className="d-flex gap-2">
+            <Button
+              variant="outline-secondary"
+              size="sm"
+              onClick={() => setShowExportModal(false)}
+              disabled={exporting || previewLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => handleExportReport()}
+              disabled={exporting || previewLoading}
+              className="d-flex align-items-center gap-1 fw-semibold"
+            >
+              {exporting ? (
+                <>
+                  <Spinner size="sm" animation="border" /> Preparing...
+                </>
+              ) : (
+                <>
+                  <Icon name="download" size={14} /> Download {exportFormat === 'xlsx' ? 'Excel (.xlsx)' : 'CSV'}
+                </>
+              )}
+            </Button>
+          </div>
+        </Modal.Footer>
+      </Modal>
+
+      {/* 8. Visual Executive Report Preview Modal (Print / PDF Ready) */}
+      <Modal
+        show={showPreviewModal}
+        onHide={() => setShowPreviewModal(false)}
+        centered
+        size="xl"
+        scrollable
+        className="lms-report-preview-modal"
+      >
+        <Modal.Header closeButton className="border-bottom pb-2 d-print-none">
+          <Modal.Title className="h6 fw-bold d-flex align-items-center gap-2 mb-0">
+            <Icon name="chart" size={17} />
+            <span>Executive Calendar Report Preview</span>
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body className="p-4 bg-white">
+          {previewData && (
+            <div className="lms-printable-report d-flex flex-column gap-4">
+              {/* Branded Header */}
+              <div className="p-3 rounded-3 text-white" style={{ backgroundColor: '#0f172a' }}>
+                <div className="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                  <div>
+                    <div className="text-uppercase small fw-bold" style={{ color: '#f59e0b', letterSpacing: '1px' }}>
+                      {previewData.meta?.organization || 'SOLshare'}
+                    </div>
+                    <h4 className="mb-1 fw-bold">{previewData.meta?.title}</h4>
+                  </div>
+                  <Badge bg="light" text="dark" className="px-2 py-1">
+                    {previewData.meta?.calendar_label}
+                  </Badge>
+                </div>
+                <div className="small opacity-75 mt-1">{previewData.meta?.period}</div>
+              </div>
+
+              {/* KPI Strip */}
+              <Row className="g-2">
+                {[
+                  { label: 'Total Events', val: previewData.kpis?.total_events ?? 0, tone: 'dark' },
+                  { label: 'Active Employees', val: previewData.kpis?.active_employees ?? 0, tone: 'primary' },
+                  { label: 'Leave / Time Off', val: previewData.kpis?.leave_events ?? 0, tone: 'warning' },
+                  { label: 'Working Remotely', val: previewData.kpis?.remote_events ?? 0, tone: 'success' },
+                  { label: 'Meetings / Ext.', val: previewData.kpis?.meeting_events ?? 0, tone: 'info' },
+                  { label: 'Holidays / Wknd', val: previewData.kpis?.holiday_events ?? 0, tone: 'secondary' },
+                ].map((k) => (
+                  <Col key={k.label} xs={6} md={2}>
+                    <div className="p-2 rounded border text-center bg-light">
+                      <div className="text-muted text-uppercase fw-semibold" style={{ fontSize: '0.66rem' }}>
+                        {k.label}
+                      </div>
+                      <div className={`fs-4 fw-bold text-${k.tone}`}>{k.val}</div>
+                    </div>
+                  </Col>
+                ))}
+              </Row>
+
+              {/* Department Rollup */}
+              <div>
+                <h6 className="fw-bold text-uppercase text-muted mb-2" style={{ fontSize: '0.78rem' }}>
+                  Department Activity Breakdown
+                </h6>
+                <Table bordered size="sm" responsive className="mb-0 align-middle small">
+                  <thead className="table-dark">
+                    <tr>
+                      <th>Department</th>
+                      <th className="text-end">Employees</th>
+                      <th className="text-end">Leave Events</th>
+                      <th className="text-end">Leave Days</th>
+                      <th className="text-end">Remote Events</th>
+                      <th className="text-end">Remote Days</th>
+                      <th className="text-end">Meetings / Ext.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(previewData.departments || []).map((d) => (
+                      <tr key={d.department}>
+                        <td className="fw-semibold">{d.department}</td>
+                        <td className="text-end">{d.employee_count}</td>
+                        <td className="text-end">{d.leave_events}</td>
+                        <td className="text-end">{d.leave_days}</td>
+                        <td className="text-end">{d.remote_events}</td>
+                        <td className="text-end">{d.remote_days}</td>
+                        <td className="text-end">{d.meeting_events}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+
+              {/* Employee Summary */}
+              <div>
+                <h6 className="fw-bold text-uppercase text-muted mb-2" style={{ fontSize: '0.78rem' }}>
+                  Employee Summary ({(previewData.employee_summary || []).length} Team Members)
+                </h6>
+                <Table striped bordered size="sm" responsive className="mb-0 align-middle small">
+                  <thead className="table-dark">
+                    <tr>
+                      <th>ID</th>
+                      <th>Name</th>
+                      <th>Department</th>
+                      <th className="text-end">Leave (Ev / Days)</th>
+                      <th className="text-end">Remote (Ev / Days)</th>
+                      <th className="text-end">Meetings</th>
+                      <th className="text-end">Total Events</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(previewData.employee_summary || []).map((emp) => (
+                      <tr key={emp.email || emp.name}>
+                        <td className="font-monospace text-muted">{emp.employee_code || '—'}</td>
+                        <td className="fw-semibold">{emp.name}</td>
+                        <td>{emp.department}</td>
+                        <td className="text-end">
+                          {emp.leave_events} ({emp.leave_days}d)
+                        </td>
+                        <td className="text-end">
+                          {emp.remote_events} ({emp.remote_days}d)
+                        </td>
+                        <td className="text-end">{emp.meeting_events}</td>
+                        <td className="text-end fw-bold">{emp.total_events}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+            </div>
+          )}
+        </Modal.Body>
+        <Modal.Footer className="border-top pt-2 pb-2 d-print-none d-flex justify-content-between">
+          <Button variant="outline-secondary" size="sm" onClick={() => setShowPreviewModal(false)}>
+            Close
+          </Button>
+          <div className="d-flex gap-2">
+            <Button
+              variant="outline-primary"
+              size="sm"
+              onClick={() => handleExportReport('xlsx')}
+              disabled={exporting}
+              className="d-flex align-items-center gap-1"
+            >
+              <Icon name="download" size={14} /> Download Excel (.xlsx)
+            </Button>
+            <Button
+              variant="dark"
+              size="sm"
+              onClick={() => window.print()}
+              className="d-flex align-items-center gap-1 fw-semibold"
+            >
+              Print / Save as PDF
+            </Button>
+          </div>
         </Modal.Footer>
       </Modal>
     </div>

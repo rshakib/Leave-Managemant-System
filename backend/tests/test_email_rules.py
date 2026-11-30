@@ -87,8 +87,8 @@ def test_submitted_goes_to_approvers_only():
     assert specs[1].cc_emails == ()
 
 
-def test_boss_emails_are_never_planned_as_recipients():
-    spec = plan_emails(
+def test_all_approvers_including_leadership_are_planned_as_recipients():
+    specs = plan_emails(
         SUBMITTED,
         facts(
             approvers=[
@@ -97,10 +97,11 @@ def test_boss_emails_are_never_planned_as_recipients():
             ],
             notify_cc_admin_emails=["raton.hosen@solshare.com", "admin@example.invalid"],
         ),
-    )[0]
-    assert "ishtiaque.ahmed@solshare.com" not in spec.to_emails
-    assert spec.to_emails == ("bob@example.invalid",)
-    assert spec.cc_emails == ()
+    )
+    assert [s.to_emails for s in specs] == [
+        ("ishtiaque.ahmed@solshare.com",),
+        ("bob@example.invalid",),
+    ]
 
 
 def test_inactive_or_missing_addresses_are_dropped():
@@ -187,9 +188,9 @@ def test_approved_sends_notification_to_supervisor():
     assert sup_spec.payload["employee_name"] == "Alice Example"
 
 
-def test_approved_deduplicates_supervisor_from_cc_if_approver():
-    # If supervisor was also in approvers (e.g. cara@example.invalid),
-    # they receive the dedicated supervisor email and are omitted from employee email's CC.
+def test_approved_skips_supervisor_email_when_supervisor_is_approver():
+    # If the supervisor is also an approver (e.g. cara@example.invalid),
+    # they already had to approve the request, so skip the extra supervisor FYI email.
     specs = plan_emails(
         APPROVED,
         facts(
@@ -197,22 +198,19 @@ def test_approved_deduplicates_supervisor_from_cc_if_approver():
             supervisor_name="Cara",
         ),
     )
-    assert len(specs) == 2
-    emp_spec = specs[0]
-    sup_spec = specs[1]
-    # cara was in approvers, but since she gets supervisor email, she is excluded from emp CC
-    assert "cara@example.invalid" not in emp_spec.cc_emails
-    assert sup_spec.to_emails == ("cara@example.invalid",)
+    assert len(specs) == 1
+    assert specs[0].event_type == APPROVED
+    assert specs[0].to_emails == ("alice@example.invalid",)
 
 
-def test_approved_suppresses_supervisor_if_protected_or_self():
-    # Protected email (Boss Safety Guard)
-    specs_protected = plan_emails(
+def test_approved_suppresses_supervisor_if_self_but_allows_all_other_supervisors():
+    specs_raton = plan_emails(
         APPROVED,
         facts(supervisor_email="raton.hosen@solshare.com"),
     )
-    assert len(specs_protected) == 1
-    assert specs_protected[0].event_type == APPROVED
+    assert len(specs_raton) == 2
+    assert specs_raton[1].event_type == APPROVED_SUPERVISOR
+    assert specs_raton[1].to_emails == ("raton.hosen@solshare.com",)
 
     # Self as supervisor
     specs_self = plan_emails(

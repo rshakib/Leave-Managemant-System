@@ -38,6 +38,7 @@ async def archive_calendar_events(
     calendar_id: str,
     days_back: int = 30,
     days_forward: int = 30,
+    notify_watchers: bool = True,
 ) -> dict[str, Any]:
     """Fetch events from a specific calendar across [today - days_back, today + days_forward]
 
@@ -192,6 +193,47 @@ async def archive_calendar_events(
             )
             session.add(new_row)
             inserted_count += 1
+
+            # Notify configured watchers only on manual sync (never on background daily fetch).
+            if notify_watchers and email_to_emp and new_row.end_date >= today:
+                from app.services.calendar_archive_report import (
+                    calendar_friendly_name,
+                    classify_event,
+                )
+                from app.services.notification_recipients import active_recipient_employees
+                from app.services.notifications import enqueue_events
+
+                if classify_event(new_row)[0] == "leave":
+                    cal_label = calendar_friendly_name(calendar_id)
+                    sched_label = "All Day" if new_row.all_day else (new_row.start_time or "Timed")
+                    for p in participants:
+                        p_email = (p.get("email") or "").strip().lower()
+                        matched_emp = email_to_emp.get(p_email)
+                        if not matched_emp:
+                            continue
+                        watchers = await active_recipient_employees(session, matched_emp.id)
+                        if not watchers:
+                            continue
+                        await enqueue_events(
+                            session,
+                            "CALENDAR_LEAVE_EVENT",
+                            {
+                                "google_event_id": new_row.google_event_id,
+                                "employee_id": matched_emp.id,
+                                "employee_code": matched_emp.employee_code,
+                                "employee_name": matched_emp.full_name,
+                                "employee_email": matched_emp.email,
+                                "event_title": new_row.title,
+                                "start_date": new_row.start_date.isoformat(),
+                                "end_date": new_row.end_date.isoformat(),
+                                "schedule": sched_label,
+                                "calendar_name": cal_label,
+                                "description": new_row.description or "",
+                                "notification_recipient_emails": [
+                                    w.email for w in watchers if w.email
+                                ],
+                            },
+                        )
         else:
             # Check if any details changed
             changed = False
@@ -261,6 +303,7 @@ async def archive_all_configured_calendars(
     session: AsyncSession,
     days_back: int = 30,
     days_forward: int = 30,
+    notify_watchers: bool = True,
 ) -> list[dict[str, Any]]:
     """Scan and archive all configured company and remote calendars."""
     calendar_ids = []
@@ -287,6 +330,7 @@ async def archive_all_configured_calendars(
             calendar_id=cid,
             days_back=days_back,
             days_forward=days_forward,
+            notify_watchers=notify_watchers,
         )
         results.append(res)
     return results

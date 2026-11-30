@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import api, {
   clearAccessToken,
   restoreSession,
+  setAccessToken,
   setSessionExpiredHandler,
 } from '../api/client'
 import { startLiveStream, subscribeToChanges } from '../api/liveUpdates'
@@ -77,7 +78,6 @@ export function AuthProvider({ children }) {
     })
     // The login response carries the access token; the refresh token arrives as
     // an httpOnly cookie that JavaScript can never read.
-    const { setAccessToken } = await import('../api/client.js')
     setAccessToken(data.access_token)
     const me = await api.get('/auth/me')
     setUser(me.data)

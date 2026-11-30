@@ -122,12 +122,14 @@ async def trigger_calendar_archive_sync(
                 calendar_id=calendar_id,
                 days_back=days_back,
                 days_forward=days_forward,
+                notify_watchers=True,
             )
         ]
     return await archive_all_configured_calendars(
         session=session,
         days_back=days_back,
         days_forward=days_forward,
+        notify_watchers=True,
     )
 
 
@@ -228,9 +230,33 @@ async def list_archived_calendar_events(
     }
 
 
+@router.get("/archive/report-preview")
+async def preview_archived_calendar_report(
+    calendar_id: str | None = None,
+    start_date: datetime.date | None = None,
+    end_date: datetime.date | None = None,
+    q: str | None = None,
+    current: Employee = Depends(require_roles(Role.ADMIN)),
+    session: AsyncSession = Depends(get_session),
+):
+    """Return structured KPIs, department rollup, and tables for report preview / printing (Admin only)."""
+    del current
+    from app.services.calendar_archive_report import generate_calendar_archive_report_data
+
+    validate_filters(date_from=start_date, date_to=end_date)
+    return await generate_calendar_archive_report_data(
+        session=session,
+        calendar_id=calendar_id,
+        start_date=start_date,
+        end_date=end_date,
+        q=q,
+    )
+
+
 @router.get("/archive/export")
 async def export_archived_calendar_events(
     layout: str = "events",
+    format: str = "xlsx",
     calendar_id: str | None = None,
     start_date: datetime.date | None = None,
     end_date: datetime.date | None = None,
@@ -238,14 +264,22 @@ async def export_archived_calendar_events(
     current: Employee = Depends(require_roles(Role.ADMIN)),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    """Export filtered archived calendar events as an organized CSV report (Admin only)."""
+    """Export filtered archived calendar events as a styled XLSX workbook or CSV (Admin only)."""
     from app.services.calendar_archive_report import (
+        VALID_FORMATS,
         calendar_report_filename,
         count_filtered_archive_events,
         generate_calendar_archive_csv,
+        generate_calendar_archive_xlsx,
     )
 
     validate_filters(date_from=start_date, date_to=end_date)
+    fmt = (format or "xlsx").strip().lower()
+    if fmt not in VALID_FORMATS:
+        raise ReportError(
+            f"Unsupported export format '{format}'. Choose 'xlsx' or 'csv'.",
+            400,
+        )
 
     event_total = await count_filtered_archive_events(
         session=session,
@@ -261,14 +295,27 @@ async def export_archived_calendar_events(
             400,
         )
 
-    payload, row_count = await generate_calendar_archive_csv(
-        session=session,
-        layout=layout,  # validated inside generate_calendar_archive_csv
-        calendar_id=calendar_id,
-        start_date=start_date,
-        end_date=end_date,
-        q=q,
-    )
+    if fmt == "xlsx":
+        payload, row_count = await generate_calendar_archive_xlsx(
+            session=session,
+            layout=layout,
+            calendar_id=calendar_id,
+            start_date=start_date,
+            end_date=end_date,
+            q=q,
+        )
+        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        payload, row_count = await generate_calendar_archive_csv(
+            session=session,
+            layout=layout,
+            calendar_id=calendar_id,
+            start_date=start_date,
+            end_date=end_date,
+            q=q,
+        )
+        media_type = "text/csv; charset=utf-8"
+
     if row_count > settings.export_max_rows:
         raise ReportError(
             f"This report expands to {row_count} rows, exceeding the "
@@ -283,7 +330,7 @@ async def export_archived_calendar_events(
         None,
         "REPORT_EXPORT",
         new={
-            "report": f"calendar_archive_{layout}",
+            "report": f"calendar_archive_{layout}_{fmt}",
             "filters": {
                 "calendar_id": calendar_id,
                 "start_date": start_date.isoformat() if start_date else None,
@@ -291,14 +338,14 @@ async def export_archived_calendar_events(
                 "q": q,
             },
             "row_count": row_count,
-            "source": "CSV export of archived calendar events report",
+            "source": f"{fmt.upper()} export of archived calendar events report",
         },
     )
     await session.commit()
 
-    filename = calendar_report_filename(layout, start_date, end_date, datetime.date.today())
+    filename = calendar_report_filename(layout, start_date, end_date, datetime.date.today(), fmt=fmt)
     return Response(
         content=payload,
-        media_type="text/csv; charset=utf-8",
+        media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

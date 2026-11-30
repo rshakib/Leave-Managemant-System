@@ -18,6 +18,7 @@ from app.services.security_rules import PLACEHOLDER_SECRETS, validate_production
 from app.routers import (
     admin_audit_log,
     admin_security,
+    admin_seed,
     balance_adjustments,
     admin_emails,
     year_closing,
@@ -36,6 +37,7 @@ from app.routers import (
     leave_requests,
     leave_types,
     leave_years,
+    notification_recipients,
     weekends,
 )
 
@@ -69,21 +71,16 @@ async def lifespan(_app):
 
     worker_task = None
     if settings.embedded_email_worker and settings.app_env.lower() != "test":
-        from app.worker import drain_once, reminder_tick
+        from app.worker import drain_once
 
         async def _embedded_worker_loop():
             logger.info(
                 "Embedded email worker started (interval: %ss)",
                 settings.embedded_worker_interval_seconds,
             )
-            last_reminder = datetime.datetime.now(datetime.timezone.utc)
             while True:
                 try:
                     await drain_once()
-                    now = datetime.datetime.now(datetime.timezone.utc)
-                    if settings.enable_approval_reminders and (now - last_reminder).total_seconds() >= 900:
-                        await reminder_tick()
-                        last_reminder = now
                 except asyncio.CancelledError:
                     break
                 except Exception as exc:
@@ -139,10 +136,12 @@ app.include_router(weekends.router)
 app.include_router(holidays.router)
 app.include_router(calendar.router)
 app.include_router(approvers.router)
+app.include_router(notification_recipients.router)
 app.include_router(leave_requests.router)
 app.include_router(curtailments.router)
 app.include_router(approvals.router)
 app.include_router(admin_emails.router)
+app.include_router(admin_seed.router)
 @app.middleware("http")
 async def security_headers(request, call_next):
     response = await call_next(request)

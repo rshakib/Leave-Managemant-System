@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Badge,
@@ -96,6 +96,7 @@ export default function ReportsPage() {
 
   const [form, setForm] = useState(() => formFromParams(searchParams))
   const [report, setReport] = useState(null)
+  const hasLoadedReportRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
@@ -154,7 +155,7 @@ export default function ReportsPage() {
       }
     }
     loadOptions()
-  }, [])
+  }, [defaultDates, setSearchParams])
 
   // The department list follows the chosen division (see DECISIONS D-60).
   const formDepartments = useMemo(
@@ -178,7 +179,7 @@ export default function ReportsPage() {
   useEffect(() => {
     let cancelled = false
     const load = async () => {
-      if (!report) {
+      if (!hasLoadedReportRef.current) {
         setLoading(true)
       }
       try {
@@ -186,6 +187,7 @@ export default function ReportsPage() {
           params: { ...apiParams, limit: PAGE_SIZE },
         })
         if (cancelled) return
+        hasLoadedReportRef.current = true
         setReport(data)
         setError('')
       } catch (err) {

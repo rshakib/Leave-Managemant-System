@@ -3,12 +3,20 @@ from app.core.config import settings
 from app.services.mailer import Message, send, PROTECTED_RECIPIENT_EMAILS
 
 
+def test_mailer_has_no_blocked_recipients_by_default():
+    assert PROTECTED_RECIPIENT_EMAILS == frozenset()
+
+
 def test_mailer_filters_boss_emails(monkeypatch, caplog):
     sent_messages = []
 
     def mock_send_console(email):
         sent_messages.append(email)
 
+    monkeypatch.setattr(
+        "app.services.mailer.PROTECTED_RECIPIENT_EMAILS",
+        frozenset({"raton.hosen@solshare.com", "ishtiaque.ahmed@solshare.com"}),
+    )
     monkeypatch.setattr("app.services.mailer._send_console", mock_send_console)
     monkeypatch.setattr(settings, "email_backend", "console")
 
@@ -41,6 +49,10 @@ def test_mailer_suppresses_when_only_boss_emails_targeted(monkeypatch, caplog):
     def mock_send_smtp(email):
         called.append(email)
 
+    monkeypatch.setattr(
+        "app.services.mailer.PROTECTED_RECIPIENT_EMAILS",
+        frozenset({"raton.hosen@solshare.com", "ishtiaque.ahmed@solshare.com"}),
+    )
     monkeypatch.setattr("app.services.mailer._send_smtp", mock_send_smtp)
     monkeypatch.setattr(settings, "email_backend", "smtp")
     monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")

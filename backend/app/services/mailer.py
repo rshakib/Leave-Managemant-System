@@ -14,11 +14,8 @@ from app.services.email_rules import sanitize_header
 
 logger = logging.getLogger(__name__)
 
-# Protected recipient addresses suppressed from automated/demo delivery.
-PROTECTED_RECIPIENT_EMAILS: frozenset[str] = frozenset({
-    "raton.hosen@solshare.com",
-    "ishtiaque.ahmed@solshare.com",
-})
+# Protected recipient addresses suppressed from automated/demo delivery (empty in production).
+PROTECTED_RECIPIENT_EMAILS: frozenset[str] = frozenset()
 
 
 class MailerError(RuntimeError):

@@ -21,6 +21,7 @@ from app.models.email_outbox import (
 )
 from app.models.employee import Employee, EmployeeRole, Role
 from app.models.employee_approver import EmployeeApprover
+from app.models.employee_notification_recipient import EmployeeNotificationRecipient
 from app.models.holiday import Holiday, HolidayType
 from app.models.leave_balance import (
     EmployeeLeaveType,
@@ -98,6 +99,7 @@ __all__ = [
     "Holiday",
     "HolidayType",
     "EmployeeApprover",
+    "EmployeeNotificationRecipient",
     "EmailOutbox",
     "EmailAttempt",
     "EmailStatus",

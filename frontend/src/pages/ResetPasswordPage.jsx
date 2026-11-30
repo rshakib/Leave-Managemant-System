@@ -5,6 +5,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import api, { errorMessage } from '../api/client'
 import { useAuth } from '../auth/AuthContext.jsx'
 import Icon from '../components/Icon.jsx'
+import { showErrorPopup } from '../utils/errorPopup.js'
 
 export default function ResetPasswordPage() {
   const { user } = useAuth()
@@ -70,12 +71,16 @@ export default function ResetPasswordPage() {
     setError('')
 
     if (newPassword !== confirmPassword) {
-      setError('The new passwords do not match.')
+      const msg = 'The new passwords do not match.'
+      setError(msg)
+      showErrorPopup(msg, { title: 'Validation Error' })
       return
     }
 
     if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters.')
+      const msg = 'Password must be at least 8 characters.'
+      setError(msg)
+      showErrorPopup(msg, { title: 'Validation Error' })
       return
     }
 

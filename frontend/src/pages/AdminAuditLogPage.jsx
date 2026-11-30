@@ -1,5 +1,5 @@
 import { describeAction, describeChanges, technicalLine } from '../utils/auditText'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Badge,
@@ -111,6 +111,8 @@ export default function AdminAuditLogPage() {
   const [detail, setDetail] = useState(null)
   const [employees, setEmployees] = useState([])
 
+  const hasLoadedPageRef = useRef(false)
+
   useEffect(() => {
     const loadOptions = async () => {
       try {
@@ -131,7 +133,7 @@ export default function AdminAuditLogPage() {
   useEffect(() => {
     let cancelled = false
     const load = async () => {
-      if (!page) {
+      if (!hasLoadedPageRef.current) {
         setLoading(true)
       }
       try {
@@ -139,6 +141,7 @@ export default function AdminAuditLogPage() {
           params: { ...apiParams, limit: PAGE_SIZE },
         })
         if (cancelled) return
+        hasLoadedPageRef.current = true
         setPage(data)
         setError('')
       } catch (err) {

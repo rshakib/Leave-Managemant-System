@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Badge,
@@ -78,6 +78,7 @@ export default function TeamBalancesPage() {
   const [selectedEmployeeModal, setSelectedEmployeeModal] = useState(null)
   const [eventsModal, setEventsModal] = useState(null) // { title: '...', items: [...] }
   const [reloadKey, setReloadKey] = useState(0)
+  const hasLoadedRef = useRef(false)
 
   // 1. Fetch leave years
   useEffect(() => {
@@ -100,7 +101,7 @@ export default function TeamBalancesPage() {
   // 2. Fetch team leave balances and presence stats
   useEffect(() => {
     let cancelled = false
-    if (!balances.length) {
+    if (!hasLoadedRef.current) {
       setLoading(true)
     }
 
@@ -113,6 +114,7 @@ export default function TeamBalancesPage() {
     ])
       .then(([balRes, statsRes]) => {
         if (!cancelled) {
+          hasLoadedRef.current = true
           setBalances(balRes.data)
           setStats(statsRes.data)
           setError('')

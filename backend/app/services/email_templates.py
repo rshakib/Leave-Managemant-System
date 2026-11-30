@@ -8,6 +8,7 @@ from app.services.email_rules import (
     APPROVED,
     APPROVED_SUPERVISOR,
     APPROVER_ACTED,
+    CALENDAR_LEAVE_EVENT,
     CANCELLED,
     CANCELLED_EMPLOYEE,
     CURTAILMENT_APPROVED,
@@ -17,6 +18,7 @@ from app.services.email_rules import (
     REJECTED,
     REMINDER,
     SUBMITTED,
+    SUBMITTED_WATCHER,
     sanitize_header,
 )
 
@@ -33,6 +35,7 @@ _env = Environment(
 
 SUBJECTS = {
     SUBMITTED: "Leave request from {employee_name} ({leave_type_code})",
+    SUBMITTED_WATCHER: "FYI: Leave request from {employee_name} ({leave_type_code})",
     APPROVER_ACTED: "{actor_name} approved a leave request ({employee_name})",
     APPROVED: "Leave request approved ({employee_name})",
     APPROVED_SUPERVISOR: "Leave request approved for {employee_name} ({leave_type_code})",
@@ -44,6 +47,7 @@ SUBJECTS = {
     CURTAILMENT_SUBMITTED: "Early return request from {employee_name} ({leave_type_code})",
     CURTAILMENT_APPROVED: "Early return request approved ({employee_name})",
     CURTAILMENT_REJECTED: "Early return request rejected ({employee_name})",
+    CALENDAR_LEAVE_EVENT: "Calendar Leave Notice: {employee_name} — {event_title}",
 }
 
 
@@ -56,6 +60,8 @@ def _link(event_type: str, payload: dict, base_url: str) -> str:
     base = (base_url or "").rstrip("/")
     if event_type == REMINDER or event_type == CURTAILMENT_SUBMITTED:
         return f"{base}/approvals"
+    if event_type == CALENDAR_LEAVE_EVENT:
+        return f"{base}/admin/calendar-archive"
     if event_type == PASSWORD_RESET:
         return f"{base}/reset-password?token={payload.get('token')}"
     if event_type == SUBMITTED and payload.get("token"):

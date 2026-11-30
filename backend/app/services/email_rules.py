@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from app.services.day_calc import DayCalcError, DayType, calculate_chargeable_days
 
 SUBMITTED = "SUBMITTED"
+SUBMITTED_WATCHER = "SUBMITTED_WATCHER"
 APPROVER_ACTED = "APPROVER_ACTED"
 APPROVED = "APPROVED"
 APPROVED_SUPERVISOR = "APPROVED_SUPERVISOR"
@@ -17,9 +18,11 @@ PASSWORD_RESET = "PASSWORD_RESET"
 CURTAILMENT_SUBMITTED = "CURTAILMENT_SUBMITTED"
 CURTAILMENT_APPROVED = "CURTAILMENT_APPROVED"
 CURTAILMENT_REJECTED = "CURTAILMENT_REJECTED"
+CALENDAR_LEAVE_EVENT = "CALENDAR_LEAVE_EVENT"
 
 EVENTS = (
     SUBMITTED,
+    SUBMITTED_WATCHER,
     APPROVER_ACTED,
     APPROVED,
     APPROVED_SUPERVISOR,
@@ -31,6 +34,7 @@ EVENTS = (
     CURTAILMENT_SUBMITTED,
     CURTAILMENT_APPROVED,
     CURTAILMENT_REJECTED,
+    CALENDAR_LEAVE_EVENT,
 )
 
 REMINDER_AFTER_WORKING_DAYS = 2
@@ -60,10 +64,7 @@ class EmailSpec:
     payload: dict = field(default_factory=dict)
 
 
-PROTECTED_RECIPIENT_EMAILS: frozenset[str] = frozenset({
-    "raton.hosen@solshare.com",
-    "ishtiaque.ahmed@solshare.com",
-})
+PROTECTED_RECIPIENT_EMAILS: frozenset[str] = frozenset()
 
 
 def _text(value) -> str:
@@ -135,6 +136,13 @@ def plan_emails(event, facts: dict) -> list[EmailSpec]:
 
     if event == SUBMITTED:
         approvers_list = facts.get("approvers")
+        watcher_emails = [
+            addr
+            for addr in clean_addresses(facts.get("notification_recipient_emails") or [])
+            if addr not in PROTECTED_RECIPIENT_EMAILS
+            and addr != employee_email
+            and addr not in approver_emails
+        ]
         if approvers_list:
             specs = []
             for approver in approvers_list:
@@ -156,14 +164,64 @@ def plan_emails(event, facts: dict) -> list[EmailSpec]:
                         payload,
                     )
                 )
+            if watcher_emails:
+                specs.append(
+                    spec(
+                        SUBMITTED_WATCHER,
+                        watcher_emails,
+                        [],
+                        f"submitted_watcher:{request_id}",
+                        _payload(facts, {"approver_count": len(approver_emails)}),
+                    )
+                )
             return specs
-        return [
+        specs = [
             spec(
                 SUBMITTED,
                 approver_emails,
                 [],
                 f"submitted:{request_id}",
                 _payload(facts, {"approver_count": len(approver_emails)}),
+            )
+        ]
+        if watcher_emails:
+            specs.append(
+                spec(
+                    SUBMITTED_WATCHER,
+                    watcher_emails,
+                    [],
+                    f"submitted_watcher:{request_id}",
+                    _payload(facts, {"approver_count": len(approver_emails)}),
+                )
+            )
+        return specs
+
+    if event == CALENDAR_LEAVE_EVENT:
+        watcher_emails = [
+            addr
+            for addr in clean_addresses(facts.get("notification_recipient_emails") or [])
+            if addr not in PROTECTED_RECIPIENT_EMAILS and addr != employee_email
+        ]
+        if not watcher_emails:
+            return []
+        event_id = facts.get("google_event_id") or ""
+        emp_id = facts.get("employee_id") or facts.get("employee_code") or ""
+        return [
+            spec(
+                CALENDAR_LEAVE_EVENT,
+                watcher_emails,
+                [],
+                f"gcal_leave:{event_id}:{emp_id}",
+                {
+                    "employee_code": facts.get("employee_code"),
+                    "employee_name": facts.get("employee_name"),
+                    "event_title": facts.get("event_title"),
+                    "start_date": facts.get("start_date"),
+                    "end_date": facts.get("end_date"),
+                    "schedule": facts.get("schedule"),
+                    "calendar_name": facts.get("calendar_name"),
+                    "description": facts.get("description"),
+                },
             )
         ]
 
@@ -200,6 +258,7 @@ def plan_emails(event, facts: dict) -> list[EmailSpec]:
             supervisor_email
             and supervisor_email not in PROTECTED_RECIPIENT_EMAILS
             and supervisor_email != employee_email
+            and supervisor_email not in approver_emails
         )
 
         if has_supervisor_email:
@@ -241,6 +300,7 @@ def plan_emails(event, facts: dict) -> list[EmailSpec]:
             supervisor_email
             and supervisor_email not in PROTECTED_RECIPIENT_EMAILS
             and supervisor_email != employee_email
+            and supervisor_email not in approver_emails
         ):
             return [
                 spec(

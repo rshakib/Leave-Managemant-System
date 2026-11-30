@@ -33,9 +33,11 @@ const SECTIONS = [
       { to: '/admin/leave-requests', label: 'All requests', icon: 'list', roles: ['ADMIN'] },
       { to: '/reports', label: 'Reports', icon: 'chart', roles: ['ADMIN'] },
       { to: '/approvers', label: 'Approvers', icon: 'workflow', roles: ['ADMIN'] },
+      { to: '/notification-recipients', label: 'Notifications', icon: 'bell', roles: ['ADMIN'] },
       { to: '/assignments', label: 'Assignments', icon: 'sliders', roles: ['ADMIN'] },
       { to: '/calendar-settings', label: 'Calendar settings', icon: 'calendar', roles: ['ADMIN'] },
       { to: '/admin/calendar-archive', label: 'Calendar Archive', icon: 'calendar', roles: ['ADMIN'] },
+      { to: '/admin/seed-import', label: 'Data Import', icon: 'upload', dataImportOnly: true },
       { to: '/divisions', label: 'Divisions', icon: 'building', roles: ['ADMIN'] },
       { to: '/departments', label: 'Departments', icon: 'layers', roles: ['ADMIN'] },
       { to: '/employees', label: 'Employees', icon: 'users', roles: ['ADMIN'] },
@@ -66,6 +68,9 @@ export default function Layout() {
   const roles = useMemo(() => (roleKey ? roleKey.split(', ') : []), [roleKey])
   const isApprover = roles.includes('APPROVER')
   const isSupervisor = Boolean(user?.is_supervisor || roles.includes('ADMIN'))
+  const canImportData = Boolean(
+    user?.is_super_admin || user?.can_import_data || roles.includes('ADMIN'),
+  )
 
   const sections = useMemo(() => {
     const owned = roleKey ? roleKey.split(', ') : []
@@ -73,11 +78,12 @@ export default function Layout() {
       ...section,
       items: section.items.filter((item) => {
         if (item.supervisorOnly && !isSupervisor) return false
+        if (item.dataImportOnly && !canImportData) return false
         if (item.roles && !item.roles.some((role) => owned.includes(role))) return false
         return true
       }),
     })).filter((section) => section.items.length > 0)
-  }, [roleKey, isSupervisor])
+  }, [roleKey, isSupervisor, canImportData])
 
   // Close the drawer whenever the route changes (it is a mobile-only concern).
   useEffect(() => {

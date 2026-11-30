@@ -3,6 +3,8 @@ import { Button, Form, Spinner } from 'react-bootstrap'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import api, { errorMessage } from '../api/client'
+import Icon from '../components/Icon.jsx'
+import { showErrorPopup } from '../utils/errorPopup.js'
 
 function formatDate(dateStr) {
   if (!dateStr) return ''
@@ -173,7 +175,9 @@ export default function QuickApprovalPage() {
     setSubmitError('')
 
     if (!comment || comment.trim().length < 3) {
-      setSubmitError('Please enter a brief reason for declining (at least 3 characters).')
+      const msg = 'Please enter a brief reason for declining (at least 3 characters).'
+      setSubmitError(msg)
+      showErrorPopup(msg, { title: 'Reason Required' })
       return
     }
 
@@ -303,11 +307,7 @@ export default function QuickApprovalPage() {
               className="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
               style={{ width: '64px', height: '64px', background: '#fffbeb', color: '#d97706' }}
             >
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
+              <Icon name="alertCircle" size={32} />
             </div>
             <h2 className="h4 fw-bold text-dark mb-2">Link No Longer Active</h2>
             <p className="text-muted small mb-4 px-2" style={{ lineHeight: '1.6' }}>
@@ -336,19 +336,14 @@ export default function QuickApprovalPage() {
                 className="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
                 style={{ width: '64px', height: '64px', background: '#ecfdf5', color: '#059669' }}
               >
-                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
+                <Icon name="checkPlain" size={34} />
               </div>
             ) : (
               <div
                 className="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
                 style={{ width: '64px', height: '64px', background: '#fef2f2', color: '#dc2626' }}
               >
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
+                <Icon name="close" size={32} />
               </div>
             )}
 
@@ -433,11 +428,7 @@ export default function QuickApprovalPage() {
                 className="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
                 style={{ width: '56px', height: '56px', background: '#fef2f2', color: '#dc2626' }}
               >
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="9" y1="15" x2="15" y2="15" />
-                </svg>
+                <Icon name="fileMinus" size={28} />
               </div>
               <h2 className="h4 fw-bold text-dark mb-1">Decline Leave Request</h2>
               <div className="text-muted small">

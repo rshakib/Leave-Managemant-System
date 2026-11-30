@@ -1,0 +1,15 @@
+Hello,
+
+A new leave event was added on Google Calendar for {{ employee_name }}.
+
+  Event      : {{ event_title }}
+  Calendar   : {{ calendar_name }}
+  Dates      : {{ start_date }} to {{ end_date }}
+  Schedule   : {{ schedule }}
+{% if description %}  Notes      : {{ description }}
+{% endif %}
+View in Calendar Archive:
+{{ app_link }}
+
+You are receiving this because you are listed as a notification recipient for {{ employee_name }}.
+-- Leave Management System
