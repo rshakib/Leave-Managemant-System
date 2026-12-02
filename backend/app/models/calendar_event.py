@@ -1,5 +1,6 @@
 import datetime
 
+from sqlalchemy import Column, Text
 from sqlmodel import Field, SQLModel
 
 
@@ -10,14 +11,14 @@ class CalendarEventArchive(SQLModel, table=True):
     calendar_id: str = Field(index=True, max_length=255)
     google_event_id: str = Field(unique=True, index=True, max_length=255)
     title: str = Field(max_length=500)
-    description: str | None = Field(default=None)
+    description: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     start_date: datetime.date = Field(index=True)
     end_date: datetime.date = Field(index=True)
     all_day: bool = Field(default=True)
     start_time: str | None = Field(default=None, max_length=50)
     creator_email: str | None = Field(default=None, max_length=255)
     creator_name: str | None = Field(default=None, max_length=255)
-    attendees: str | None = Field(default=None)
+    attendees: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     html_link: str | None = Field(default=None, max_length=1000)
     created_at: datetime.datetime = Field(
         default_factory=lambda: datetime.datetime.now(datetime.timezone.utc)

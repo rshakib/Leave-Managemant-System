@@ -28,10 +28,14 @@ async def _has_active_admin(session) -> bool:
     return admin is not None
 
 
-async def _ensure_org(session) -> tuple[int, int]:
+async def _ensure_org(
+    session,
+    division_name: str = DEFAULT_DIVISION_NAME,
+    department_name: str = DEFAULT_DEPARTMENT_NAME,
+) -> tuple[int, int]:
     division = await session.scalar(select(Division).order_by(Division.id).limit(1))
     if division is None:
-        division = Division(name=DEFAULT_DIVISION_NAME)
+        division = Division(name=division_name)
         session.add(division)
         await session.flush()
 
@@ -42,7 +46,7 @@ async def _ensure_org(session) -> tuple[int, int]:
         .limit(1)
     )
     if department is None:
-        department = Department(division_id=division.id, name=DEFAULT_DEPARTMENT_NAME)
+        department = Department(division_id=division.id, name=department_name)
         session.add(department)
         await session.flush()
 
@@ -58,6 +62,39 @@ async def _free_code(session, base: str = "ADMIN") -> str:
         code = f"{base}-{counter}"
         counter += 1
     return code
+
+
+async def create_first_admin(
+    *,
+    full_name: str,
+    email: str,
+    password: str,
+    division_name: str = DEFAULT_DIVISION_NAME,
+    department_name: str = DEFAULT_DEPARTMENT_NAME,
+) -> tuple[Employee, str]:
+    """Create an administrator employee (and org if missing) and return (employee, code)."""
+    normalized_email = email.strip().lower()
+    async with async_session_factory() as session:
+        division_id, department_id = await _ensure_org(
+            session, division_name=division_name, department_name=department_name
+        )
+        code = await _free_code(session)
+        employee = Employee(
+            employee_code=code,
+            full_name=full_name.strip(),
+            email=normalized_email,
+            password_hash=hash_password(password),
+            division_id=division_id,
+            department_id=department_id,
+            joining_date=date.today(),
+        )
+        session.add(employee)
+        await session.flush()
+        session.add(EmployeeRole(employee_id=employee.id, role=Role.ADMIN))
+        session.add(EmployeeRole(employee_id=employee.id, role=Role.EMPLOYEE))
+        await session.commit()
+        await session.refresh(employee)
+        return employee, code
 
 
 async def _seed(force: bool) -> int:
@@ -89,26 +126,11 @@ async def _seed(force: bool) -> int:
             print(f"An employee with email '{email}' already exists.")
             return 1
 
-        division_id, department_id = await _ensure_org(session)
-        code = await _free_code(session)
-
-        employee = Employee(
-            employee_code=code,
-            full_name=full_name,
-            email=email,
-            password_hash=hash_password(password),
-            division_id=division_id,
-            department_id=department_id,
-            joining_date=date.today(),
-        )
-        session.add(employee)
-        await session.flush()
-        session.add(EmployeeRole(employee_id=employee.id, role=Role.ADMIN))
-        session.add(EmployeeRole(employee_id=employee.id, role=Role.EMPLOYEE))
-        await session.commit()
-
-        print(f"Created admin '{email}' (employee code {code}) with roles ADMIN, EMPLOYEE.")
-        return 0
+    _, code = await create_first_admin(
+        full_name=full_name, email=email, password=password
+    )
+    print(f"Created admin '{email}' (employee code {code}) with roles ADMIN, EMPLOYEE.")
+    return 0
 
 
 def main() -> int:

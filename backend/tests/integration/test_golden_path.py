@@ -34,8 +34,7 @@ async def _run(coro):
     return await coro
 
 
-@pytest.mark.asyncio
-async def test_golden_path():
+async def _run_golden_path():
     """Seed an admin, log in, then take one request from submission to approval."""
     from app.main import app
 
@@ -46,7 +45,7 @@ async def test_golden_path():
 
         suffix = _unique("it")
         division_name = f"IT-Division-{suffix}"
-        admin_email = f"{suffix}@example.invalid"
+        admin_email = f"{suffix}@example.com"
         await create_first_admin(
             full_name="IT Admin", email=admin_email, password=ADMIN_PASSWORD,
             division_name=division_name, department_name="IT-Department",
@@ -94,7 +93,7 @@ async def test_golden_path():
             json={
                 "employee_code": f"IT-{suffix}",
                 "full_name": "IT Requester",
-                "email": f"req-{suffix}@example.invalid",
+                "email": f"req-{suffix}@example.com",
                 "password": PASSWORD,
                 "division_id": (await client.get("/divisions", headers=headers)).json()[-1]["id"],
                 "department_id": (await client.get("/departments", headers=headers)).json()[-1]["id"],
@@ -123,7 +122,7 @@ async def test_golden_path():
         assert (await client.get("/employees", headers={"Authorization": "Bearer nope"})).status_code == 401
         employee_token = (
             await client.post("/auth/login", data={
-                "username": f"req-{suffix}@example.invalid", "password": PASSWORD})
+                "username": f"req-{suffix}@example.com", "password": PASSWORD})
         ).json()["access_token"]
         assert (
             await client.get("/employees", headers={"Authorization": f"Bearer {employee_token}"})
@@ -139,3 +138,15 @@ async def test_golden_path():
         rotated = await client.post("/auth/refresh")
         assert rotated.status_code == 200
         assert rotated.cookies.get("refresh_token") not in (None, cookie)
+
+
+def test_golden_path():
+    async def _run():
+        from app.db.session import engine
+
+        try:
+            await _run_golden_path()
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_run())

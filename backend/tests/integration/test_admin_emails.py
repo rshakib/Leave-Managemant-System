@@ -37,6 +37,9 @@ def loop():
     """
     loop = asyncio.new_event_loop()
     yield loop
+    from app.db.session import engine
+
+    loop.run_until_complete(engine.dispose())
     loop.close()
 
 PAYLOAD = {
@@ -97,7 +100,11 @@ def test_the_detail_endpoint_returns_the_rendered_email(loop):
     loop.run_until_complete(scenario())
 
 
-def test_process_queue_sends_pending_rows_with_the_console_backend(loop):
+def test_process_queue_sends_pending_rows_with_the_console_backend(loop, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "email_backend", "console")
+
     async def scenario():
         async with async_session_factory() as session:
             row = _new_row()

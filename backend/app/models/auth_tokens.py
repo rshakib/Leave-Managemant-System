@@ -101,7 +101,11 @@ class ApprovalActionToken(BaseModel, SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True, sa_type=BigInteger)
     approval_id: int = Field(
-        foreign_key="leave_request_approval.id", sa_type=BigInteger, nullable=False
+        sa_column=Column(
+            BigInteger,
+            ForeignKey("leave_request_approval.id", ondelete="CASCADE"),
+            nullable=False,
+        )
     )
     token_hash: str = Field(nullable=False, max_length=64)
     action: str = Field(nullable=False, max_length=20, default="APPROVE")

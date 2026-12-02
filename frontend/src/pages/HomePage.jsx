@@ -9,9 +9,28 @@ import MonthCalendar from '../components/MonthCalendar.jsx'
 import RequestStatusBadge from '../components/RequestStatusBadge.jsx'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
 
-function days(value) {
+function formatDays(value) {
   const number = Number(value)
-  return Number.isFinite(number) ? number.toFixed(2) : '0.00'
+  if (!Number.isFinite(number)) return '0'
+  return Number.isInteger(number) ? String(number) : number.toFixed(1)
+}
+
+function dayUnit(value) {
+  return Number(value) === 1 ? 'day' : 'days'
+}
+
+function formatDateLabel(iso) {
+  if (!iso) return ''
+  const parsed = new Date(`${iso}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return iso
+  return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+function formatDateRange(start, end) {
+  if (!start) return ''
+  const s = formatDateLabel(start)
+  if (!end || end === start) return s
+  return `${s} – ${formatDateLabel(end)}`
 }
 
 function greetingFor(date) {
@@ -114,7 +133,7 @@ export default function HomePage() {
         const items = Array.isArray(inboxRes.value.data)
           ? inboxRes.value.data
           : inboxRes.value.data?.items ?? []
-        setInboxItems(items.slice(0, 3))
+        setInboxItems(items.slice(0, 2))
       } else if (!isApprover) {
         setInboxItems([])
       }
@@ -154,7 +173,6 @@ export default function HomePage() {
   const pendingMine = myRequests.filter((r) => r.status === 'PENDING').length
 
   // Live view: reload after any change, when the tab returns, or on the poll.
-  // (Declared before the early return, so hooks always run in the same order.)
   useAutoRefresh(() => setReloadKey((key) => key + 1), { intervalMs: 60000 })
 
   if (loading) {
@@ -165,7 +183,6 @@ export default function HomePage() {
     )
   }
 
-
   return (
     <>
       {error && (
@@ -174,25 +191,28 @@ export default function HomePage() {
         </Alert>
       )}
 
-      {/* --- greeting ---------------------------------------------------- */}
+      {/* --- calm welcome header ---------------------------------------- */}
       <Card className="mb-3 lms-hero">
-        <Card.Body className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <Card.Body className="py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div>
-            <div className="text-muted small">
-              {clock.today}
-              {activeYear ? ` · leave year ${activeYear.name}` : ' · no active leave year'}
+            <div className="lms-hero__meta">
+              <span>{clock.today}</span>
+              <span className="lms-hero__year-pill">
+                {activeYear ? `Leave Year ${activeYear.name}` : 'No active leave year'}
+              </span>
             </div>
-            <h2 className="h4 mb-1">
-              {clock.greeting}, {user?.full_name?.split(' ')[0] ?? 'there'}
-            </h2>
-            <div className="d-flex flex-wrap gap-1">
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <h2 className="h4 mb-0">
+                {clock.greeting}, {user?.full_name?.split(' ')[0] ?? 'there'}
+              </h2>
               {roles.map((role) => (
-                <Badge key={role} bg="secondary" className="fw-normal">
-                  {role}
-                </Badge>
+                <span key={role} className="lms-role-pill">
+                  {role.toLowerCase()}
+                </span>
               ))}
             </div>
           </div>
+
           <div className="d-flex flex-wrap gap-2">
             {isEmployee && (
               <Button as={Link} to="/leave-requests/new">
@@ -204,104 +224,67 @@ export default function HomePage() {
               <Button
                 as={Link}
                 to="/approvals"
-                variant={pendingApprovals > 0 ? 'danger' : 'outline-primary'}
-                className={pendingApprovals > 0 ? 'fw-semibold' : undefined}
+                variant="outline-secondary"
               >
                 <Icon name="check" size={16} className="me-1" />
                 Approvals
                 {pendingApprovals > 0 && (
-                  <Badge bg="light" text="dark" className="ms-2 fw-bold">
+                  <Badge bg="warning" text="dark" className="ms-2">
                     {pendingApprovals}
                   </Badge>
                 )}
-              </Button>
-            )}
-            {isAdmin && (
-              <Button as={Link} to="/reports" variant="outline-secondary">
-                <Icon name="chart" size={16} className="me-1" />
-                Reports
-              </Button>
-            )}
-            {user?.is_super_admin && (
-              <Button as={Link} to="/admin/seed-import" variant="outline-dark">
-                <Icon name="upload" size={16} className="me-1" />
-                Seed All Data
               </Button>
             )}
           </div>
         </Card.Body>
       </Card>
 
-      {/* --- prominent approval action banner for approvers --------------- */}
+      {/* --- single tidy approval strip when action is needed ----------- */}
       {isApprover && pendingApprovals > 0 && (
-        <Card
-          className="mb-3 border-0 shadow-sm"
-          style={{
-            backgroundColor: '#fff7ed',
-            borderLeft: '4px solid #f79020',
-            border: '1px solid #fed7aa',
-          }}
-        >
-          <Card.Body className="py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div className="d-flex align-items-start gap-3">
-              <span
-                className="rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0"
-                style={{ width: 38, height: 38, backgroundColor: '#ffedd5', color: '#c2410c' }}
-              >
-                <Icon name="alertCircle" size={20} />
+        <Card className="mb-3 lms-action-banner">
+          <Card.Body className="py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div className="d-flex align-items-center gap-3">
+              <span className="lms-action-banner__icon">
+                <Icon name="alertCircle" size={18} />
               </span>
               <div>
-                <div className="fw-bold text-dark">
-                  {pendingApprovals} Leave Request{pendingApprovals === 1 ? '' : 's'} Waiting for Your Approval
+                <div className="fw-semibold text-dark small">
+                  {pendingApprovals} leave request{pendingApprovals === 1 ? '' : 's'} waiting for your decision
                 </div>
-                {inboxItems.length > 0 ? (
-                  <div className="small text-secondary mt-1 d-flex flex-column gap-1">
-                    {inboxItems.map((item) => {
-                      const req = item.leave_request ?? item
-                      const name = item.employee_name ?? req.employee_name ?? 'Employee'
-                      const lt = item.leave_type_name ?? req.leave_type_name ?? item.leave_type_code ?? 'Leave'
-                      const start = req.start_date ?? item.start_date ?? ''
-                      const end = req.end_date ?? item.end_date ?? ''
-                      const numDays = req.days ?? item.days ?? req.requested_days
-                      return (
-                        <div key={item.id ?? req.id}>
-                          <span className="fw-semibold text-dark">{name}</span> · {lt}
-                          {start ? ` (${start}${end && end !== start ? ` → ${end}` : ''}` : ''}
-                          {numDays ? `, ${numDays} day${Number(numDays) === 1 ? '' : 's'}` : ''}
-                          {start ? ')' : ''}
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <div className="small text-secondary mt-1">
-                    Review and approve or decline pending team leave requests.
+                {inboxItems.length > 0 && (
+                  <div className="small text-muted">
+                    {inboxItems
+                      .map((item) => {
+                        const req = item.leave_request ?? item
+                        const name = item.employee_name ?? req.employee_name ?? 'Employee'
+                        const lt = item.leave_type_code ?? req.leave_type_code ?? item.leave_type_name ?? 'Leave'
+                        const range = formatDateRange(
+                          req.start_date ?? item.start_date,
+                          req.end_date ?? item.end_date,
+                        )
+                        return `${name} (${lt}${range ? ` · ${range}` : ''})`
+                      })
+                      .join('  •  ')}
                   </div>
                 )}
               </div>
             </div>
-            <Button
-              as={Link}
-              to="/approvals"
-              variant="primary"
-              size="sm"
-              className="fw-semibold px-3 py-2"
-            >
-              Review &amp; Approve →
+            <Button as={Link} to="/approvals" size="sm" variant="primary">
+              Review inbox →
             </Button>
           </Card.Body>
         </Card>
       )}
 
-      {/* --- numbers ------------------------------------------------------ */}
+      {/* --- summary metrics -------------------------------------------- */}
       <Row className="g-3 mb-3">
         <Col sm={6} xl={3}>
           <Stat
             icon="balance"
             tint="#f97316"
             label="Available days"
-            value={days(totalAvailable)}
-            hint={`${balances.length} leave type(s)`}
+            value={formatDays(totalAvailable)}
+            hint={`across ${balances.length} leave type${balances.length === 1 ? '' : 's'}`}
             to="/my-balances"
           />
         </Col>
@@ -310,7 +293,7 @@ export default function HomePage() {
             icon="calendar"
             tint="#475569"
             label="Days used"
-            value={days(totalUsed)}
+            value={formatDays(totalUsed)}
             hint={activeYear ? `in ${activeYear.name}` : 'no active year'}
           />
         </Col>
@@ -318,9 +301,9 @@ export default function HomePage() {
           <Stat
             icon="list"
             tint="#d97706"
-            label="My pending requests"
+            label="My pending"
             value={pendingMine}
-            hint="waiting for an approver"
+            hint={pendingMine === 0 ? 'all caught up' : 'awaiting approval'}
             to="/my-requests"
           />
         </Col>
@@ -331,7 +314,7 @@ export default function HomePage() {
               tint="#dc2626"
               label="Waiting for me"
               value={pendingApprovals}
-              hint="requests to decide"
+              hint={pendingApprovals === 0 ? 'inbox clear' : 'to review'}
               to="/approvals"
             />
           </Col>
@@ -342,25 +325,24 @@ export default function HomePage() {
               tint="#0d9488"
               label="My approvers"
               value={approvers.length}
-              hint="people who decide my leave"
+              hint={approvers.length === 1 ? 'assigned reviewer' : 'assigned reviewers'}
             />
           </Col>
         )}
       </Row>
 
-      <Row className="g-3 mb-3">
-        {/* --- the running month, at a glance ---------------------------- */}
+      {/* --- calendar + balances/approvers ------------------------------- */}
+      <Row className="g-3 mb-3 align-items-stretch">
         <Col xl={7}>
           <MonthCalendar />
         </Col>
 
-        {/* --- my balances ------------------------------------------------ */}
-        <Col xl={5}>
-          <Card className="h-100">
+        <Col xl={5} className="d-flex flex-column gap-3">
+          <Card className="flex-grow-1">
             <Card.Header className="d-flex justify-content-between align-items-center">
-              <span>My balances</span>
+              <span>My leave balances</span>
               <Button as={Link} to="/my-balances" size="sm" variant="outline-secondary">
-                Open
+                Details
               </Button>
             </Card.Header>
             <Card.Body>
@@ -369,58 +351,96 @@ export default function HomePage() {
                   No leave assigned for the active year yet.
                 </div>
               ) : (
-                <table className="table table-sm align-middle mb-0">
-                  <thead>
-                    <tr>
-                      <th>Leave type</th>
-                      <th className="text-end">Available</th>
-                      <th className="text-end">Used</th>
-                      <th className="text-end">Pending</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {balances.map((balance) => (
-                      <tr key={balance.id}>
-                        <td>
-                          <span className="fw-semibold">{balance.leave_type_code}</span>
-                          <span className="text-muted"> · {balance.leave_type_name}</span>
-                        </td>
-                        <td className="text-end fw-semibold">
-                          {days(balance.available)}
-                        </td>
-                        <td className="text-end text-muted">{days(balance.used)}</td>
-                        <td className="text-end text-muted">{days(balance.pending)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="lms-balance-list">
+                  {balances.map((balance) => {
+                    const avail = Math.max(0, Number(balance.available ?? 0))
+                    const used = Math.max(0, Number(balance.used ?? 0))
+                    const pending = Math.max(0, Number(balance.pending ?? 0))
+                    const total = Math.max(avail + used + pending, 1)
+                    const availPct = (avail / total) * 100
+                    const pendingPct = (pending / total) * 100
+                    return (
+                      <div key={balance.id} className="lms-balance-item">
+                        <div className="d-flex justify-content-between align-items-baseline gap-2">
+                          <div>
+                            <span className="fw-semibold text-dark">{balance.leave_type_code}</span>
+                            <span className="text-muted small"> · {balance.leave_type_name}</span>
+                          </div>
+                          <div className="text-end small">
+                            <span className="fw-bold text-dark">{formatDays(avail)}</span>
+                            <span className="text-muted"> avail</span>
+                            {pending > 0 && (
+                              <span className="text-warning-emphasis ms-2">
+                                · {formatDays(pending)} pend
+                              </span>
+                            )}
+                            {used > 0 && (
+                              <span className="text-muted ms-2">· {formatDays(used)} used</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="lms-balance-bar" aria-hidden="true">
+                          <div className="lms-balance-bar__avail" style={{ width: `${availPct}%` }} />
+                          <div className="lms-balance-bar__pending" style={{ width: `${pendingPct}%` }} />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </Card.Body>
+          </Card>
+
+          <Card>
+            <Card.Header>Who approves my leave</Card.Header>
+            <Card.Body>
+              {approvers.length === 0 ? (
+                <div className="text-muted small">
+                  No approver assigned yet — contact HR/Admin before submitting leave.
+                </div>
+              ) : (
+                <div className="d-flex flex-wrap gap-2">
+                  {approvers.map((approver) => (
+                    <span key={approver.id} className="lms-approver-pill">
+                      <span>{approver.full_name}</span>
+                      {approver.is_supervisor && (
+                        <span className="lms-approver-pill__tag">Supervisor</span>
+                      )}
+                    </span>
+                  ))}
+                </div>
               )}
             </Card.Body>
           </Card>
         </Col>
+      </Row>
 
-        {/* --- my recent requests ---------------------------------------- */}
-        <Col xl={6}>
+      {/* --- recent activity -------------------------------------------- */}
+      <Row className="g-3">
+        <Col xl={isAdmin ? 6 : 12}>
           <Card className="h-100">
             <Card.Header className="d-flex justify-content-between align-items-center">
               <span>My recent requests</span>
               <Button as={Link} to="/my-requests" size="sm" variant="outline-secondary">
-                All
+                View all
               </Button>
             </Card.Header>
             <Card.Body>
               {myRequests.length === 0 ? (
-                <div className="empty-state">You have not requested leave yet.</div>
+                <div className="empty-state">
+                  No leave requests yet.{' '}
+                  {isEmployee && <Link to="/leave-requests/new">Create your first request</Link>}
+                </div>
               ) : (
                 <ul className="lms-feed">
                   {myRequests.map((request) => (
                     <li key={request.id}>
                       <Link to={`/leave-requests/${request.id}`} className="lms-feed__link">
                         <div className="lms-feed__main">
-                          <span className="fw-semibold">{request.leave_type_code}</span>
+                          <span className="fw-semibold text-dark">{request.leave_type_code}</span>
                           <span className="text-muted small">
-                            {request.start_date} → {request.end_date} ·{' '}
-                            {days(request.chargeable_days)} d
+                            {formatDateRange(request.start_date, request.end_date)} ·{' '}
+                            {formatDays(request.chargeable_days)} {dayUnit(request.chargeable_days)}
                           </span>
                         </div>
                         <RequestStatusBadge status={request.status} />
@@ -433,81 +453,48 @@ export default function HomePage() {
           </Card>
         </Col>
 
-        {/* --- who approves my leave ------------------------------------- */}
-        <Col xl={6}>
-          <Card className="h-100">
-            <Card.Header>Who approves my leave</Card.Header>
-            <Card.Body>
-              {approvers.length === 0 ? (
-                <div className="text-muted small">
-                  No approver assigned yet — an admin has to add one, otherwise you
-                  cannot submit a request.
-                </div>
-              ) : (
-                <div className="d-flex flex-wrap gap-2">
-                  {approvers.map((approver) => (
-                    <Badge
-                      key={approver.id}
-                      bg={approver.is_supervisor ? 'info' : 'primary'}
-                      className="fw-normal py-2 px-3"
-                    >
-                      {approver.full_name}
-                      {approver.is_supervisor ? ' · supervisor' : ''}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </Card.Body>
-          </Card>
-        </Col>
-
-        {/* --- admin: the approval queue --------------------------------- */}
         {isAdmin && (
-          <>
-            <Col xl={12}>
-              <Card className="h-100">
-                <Card.Header className="d-flex justify-content-between align-items-center">
-                  <span>Requests waiting for approval</span>
-                  <Button
-                    as={Link}
-                    to="/admin/leave-requests"
-                    size="sm"
-                    variant="outline-secondary"
-                  >
-                    All requests
-                  </Button>
-                </Card.Header>
-                <Card.Body>
-                  {openRequests.length === 0 ? (
-                    <div className="empty-state">Nothing is pending right now.</div>
-                  ) : (
-                    <table className="table table-sm align-middle mb-0">
-                      <thead>
-                        <tr>
-                          <th>Employee</th>
-                          <th>Type</th>
-                          <th>Dates</th>
-                          <th className="text-end">Days</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {openRequests.map((request) => (
-                          <tr key={request.id}>
-                            <td>{request.employee_name ?? request.employee_code}</td>
-                            <td>{request.leave_type_code}</td>
-                            <td className="small">
-                              {request.start_date} → {request.end_date}
-                            </td>
-                            <td className="text-end">{days(request.chargeable_days)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </Card.Body>
-              </Card>
-            </Col>
-          </>
+          <Col xl={6}>
+            <Card className="h-100">
+              <Card.Header className="d-flex justify-content-between align-items-center">
+                <span>Team requests waiting for approval</span>
+                <Button
+                  as={Link}
+                  to="/admin/leave-requests"
+                  size="sm"
+                  variant="outline-secondary"
+                >
+                  All requests
+                </Button>
+              </Card.Header>
+              <Card.Body>
+                {openRequests.length === 0 ? (
+                  <div className="empty-state">All team requests are up to date.</div>
+                ) : (
+                  <ul className="lms-feed">
+                    {openRequests.map((request) => (
+                      <li key={request.id}>
+                        <Link to={`/leave-requests/${request.id}`} className="lms-feed__link">
+                          <div className="lms-feed__main">
+                            <span className="fw-semibold text-dark">
+                              {request.employee_name ?? request.employee_code}
+                            </span>
+                            <span className="text-muted small">
+                              {request.leave_type_code} ·{' '}
+                              {formatDateRange(request.start_date, request.end_date)}
+                            </span>
+                          </div>
+                          <span className="small fw-semibold text-muted">
+                            {formatDays(request.chargeable_days)} {dayUnit(request.chargeable_days)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card.Body>
+            </Card>
+          </Col>
         )}
       </Row>
     </>

@@ -19,7 +19,9 @@ class EmployeeNotificationRecipient(BaseModel, SQLModel, table=True):
     )
 
     id: int | None = Field(default=None, primary_key=True, sa_type=BigInteger)
-    employee_id: int = Field(foreign_key="employee.id", sa_type=BigInteger, nullable=False)
+    employee_id: int = Field(
+        foreign_key="employee.id", sa_type=BigInteger, nullable=False, index=True
+    )
     recipient_id: int = Field(foreign_key="employee.id", sa_type=BigInteger, nullable=False)
     is_active: bool = Field(
         default=True,
