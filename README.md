@@ -3,15 +3,9 @@
 A web application to manage employee leave end-to-end: organisation setup, leave configuration,
 balance tracking, leave requests, multi-approver workflows, and email notifications.
 
-**Status — Phase 13:** the backend covers auth, organisation, employees, leave years/types,
-balances, the calendar engine, approvers, leave requests, approvals, cancellation and an email
-outbox with a worker. The React frontend has the matching screens (including an admin email log).
-
-- Backend: Python + FastAPI (see `TECH_STACK.md`)
-- Frontend: React + Vite + **JavaScript (JSX)**
-- Database: PostgreSQL — Supabase in the cloud, or PostgreSQL 16 locally via Docker Compose
-- Plan: `PLAN.md` · Decisions: `DECISIONS.md` · Todo backlog: `TODO_BACKLOG.md`
-- Requirements: `leave_management_system_requirements(1).md`
+- **Backend:** Python 3.12 + FastAPI + SQLModel + Alembic
+- **Frontend:** React + Vite + JavaScript (JSX)
+- **Database:** PostgreSQL 16 (via Docker Compose or managed PostgreSQL)
 
 ## Prerequisites
 
@@ -23,7 +17,7 @@ outbox with a worker. The React frontend has the matching screens (including an 
 
 The project includes a complete multi-container setup in `docker-compose.yml`:
 - **`leave_db`**: PostgreSQL 16 on port `5432` with automated health checks.
-- **`leave_backend`**: FastAPI application with automatic Alembic migrations on startup (port `8000`).
+- **`leave_backend`**: FastAPI application with automatic Alembic migrations on startup (port `8008`).
 - **`leave_worker`**: Background email outbox worker & daily maintenance processor (`python -m app.worker`).
 - **`leave_frontend`**: React web application served via Nginx (port `5173`).
 - **`leave_mailpit`**: Optional local email testing inbox (SMTP port `1025`, Web UI at `http://localhost:8025`).
