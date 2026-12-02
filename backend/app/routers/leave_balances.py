@@ -79,7 +79,11 @@ async def list_leave_balances(
         if department_id is not None:
             statement = statement.where(Employee.department_id == department_id)
 
-    balances = (await session.scalars(statement.order_by(LeaveBalance.id))).all()
+    balances = (
+        await session.scalars(
+            statement.order_by(LeaveBalance.employee_id, LeaveBalance.id)
+        )
+    ).all()
     return await build_balance_reads(session, list(balances))
 
 
