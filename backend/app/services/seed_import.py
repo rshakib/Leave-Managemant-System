@@ -180,10 +180,6 @@ async def get_seed_status(session: AsyncSession) -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------------------
-# Flexible parsing helpers (CSV & Excel .xlsx matching Horilla / Template)
-# ---------------------------------------------------------------------------
-
 def _norm_header(header: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", (header or "").strip().lower()).strip("_")
 
@@ -446,10 +442,6 @@ def parse_seed_upload(
 
     return employees, balances, requests, detected, warnings
 
-
-# ---------------------------------------------------------------------------
-# Idempotent Database Seeder
-# ---------------------------------------------------------------------------
 
 class SeedSynchronizer:
     """Idempotently upserts employees, departments, supervisors, balances, and requests."""
@@ -767,6 +759,12 @@ class SeedSynchronizer:
                 else:
                     max_used = max(Decimal("0.00"), alloc + carry - lb.pending)
                     used = min(max(Decimal("0.00"), alloc + carry - rec.available_days - lb.pending), max_used)
+                min_total = used + lb.pending
+                if alloc + carry < min_total:
+                    alloc = max(Decimal("0.00"), min_total - carry)
+                    if elt and elt.allocated_days != alloc:
+                        elt.allocated_days = alloc
+                        self.session.add(elt)
                 if lb.allocated != alloc or lb.carried_forward != carry or lb.used != used:
                     lb.allocated = alloc
                     lb.carried_forward = carry
@@ -908,10 +906,6 @@ class SeedSynchronizer:
 
         await self.session.flush()
 
-
-# ---------------------------------------------------------------------------
-# Template / Snapshot Exporters (XLSX & CSV matching exact seed schema)
-# ---------------------------------------------------------------------------
 
 EMP_TEMPLATE_HEADERS = [
     "badge_id",
@@ -1100,6 +1094,88 @@ async def generate_seed_template_csv(
     return b"\xef\xbb\xbf" + csv_chunk(header, safe_rows)
 
 
+REQUIRED_REMOTE_SCHEMA: dict[str, set[str]] = {
+    "employee_employee": {
+        "id",
+        "badge_id",
+        "employee_first_name",
+        "employee_last_name",
+        "phone",
+        "is_active",
+        "employee_user_id_id",
+    },
+    "auth_user": {
+        "id",
+        "email",
+        "password",
+        "is_superuser",
+        "is_staff",
+        "is_active",
+        "date_joined",
+    },
+    "employee_employeeworkinformation": {
+        "employee_id_id",
+        "department_id_id",
+        "job_position_id_id",
+        "reporting_manager_id_id",
+    },
+    "base_department": {"id", "department"},
+    "base_jobposition": {"id", "job_position"},
+    "leave_availableleave": {
+        "employee_id_id",
+        "leave_type_id_id",
+        "available_days",
+        "total_leave_days",
+        "carryforward_days",
+    },
+    "leave_leavetype": {"id", "name"},
+    "leave_leaverequest": {
+        "id",
+        "created_at",
+        "employee_id_id",
+        "leave_type_id_id",
+        "start_date",
+        "end_date",
+        "requested_days",
+        "status",
+        "start_date_breakdown",
+        "description",
+    },
+}
+
+
+async def _validate_remote_schema(conn) -> None:
+    """Ensure the remote HR PostgreSQL database has all required tables and columns."""
+    res = await conn.execute(
+        sa.text(
+            "SELECT table_name, column_name "
+            "FROM information_schema.columns "
+            "WHERE table_schema = 'public';"
+        )
+    )
+    existing: dict[str, set[str]] = {}
+    for row in res.mappings().all():
+        existing.setdefault(row["table_name"], set()).add(row["column_name"])
+
+    missing_tables: list[str] = []
+    missing_cols: list[str] = []
+    for table, required_cols in REQUIRED_REMOTE_SCHEMA.items():
+        if table not in existing:
+            missing_tables.append(table)
+        else:
+            diff = sorted(required_cols - existing[table])
+            if diff:
+                missing_cols.append(f"{table} ({', '.join(diff)})")
+
+    if missing_tables or missing_cols:
+        parts = ["Remote HR database is missing required schema fields:"]
+        if missing_tables:
+            parts.append(f"• Missing table(s): {', '.join(missing_tables)}")
+        if missing_cols:
+            parts.append(f"• Missing column(s): {'; '.join(missing_cols)}")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "\n".join(parts))
+
+
 async def run_remote_db_sync(
     session: AsyncSession,
     *,
@@ -1128,78 +1204,87 @@ async def run_remote_db_sync(
 
     engine = create_async_engine(async_url, echo=False)
     try:
-        async with engine.connect() as conn:
-            await conn.execute(sa.text("SET TRANSACTION READ ONLY;"))
-            emp_res = await conn.execute(
-                sa.text("""
-                    SELECT
-                        e.id AS emp_id,
-                        e.badge_id,
-                        e.employee_first_name,
-                        e.employee_last_name,
-                        e.phone,
-                        e.is_active AS emp_active,
-                        u.email,
-                        u.password AS password_hash,
-                        u.is_superuser,
-                        u.is_staff,
-                        u.is_active AS user_active,
-                        u.date_joined,
-                        d.department AS department_name,
-                        p.job_position,
-                        w.reporting_manager_id_id AS reporting_manager_emp_id
-                    FROM employee_employee e
-                    JOIN auth_user u ON e.employee_user_id_id = u.id
-                    LEFT JOIN employee_employeeworkinformation w ON w.employee_id_id = e.id
-                    LEFT JOIN base_department d ON w.department_id_id = d.id
-                    LEFT JOIN base_jobposition p ON w.job_position_id_id = p.id
-                    ORDER BY e.id;
-                """)
-            )
-            emp_raw = emp_res.mappings().all()
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(sa.text("SET TRANSACTION READ ONLY;"))
+                await _validate_remote_schema(conn)
+                emp_res = await conn.execute(
+                    sa.text("""
+                        SELECT
+                            e.id AS emp_id,
+                            e.badge_id,
+                            e.employee_first_name,
+                            e.employee_last_name,
+                            e.phone,
+                            e.is_active AS emp_active,
+                            u.email,
+                            u.password AS password_hash,
+                            u.is_superuser,
+                            u.is_staff,
+                            u.is_active AS user_active,
+                            u.date_joined,
+                            d.department AS department_name,
+                            p.job_position,
+                            w.reporting_manager_id_id AS reporting_manager_emp_id
+                        FROM employee_employee e
+                        JOIN auth_user u ON e.employee_user_id_id = u.id
+                        LEFT JOIN employee_employeeworkinformation w ON w.employee_id_id = e.id
+                        LEFT JOIN base_department d ON w.department_id_id = d.id
+                        LEFT JOIN base_jobposition p ON w.job_position_id_id = p.id
+                        ORDER BY e.id;
+                    """)
+                )
+                emp_raw = emp_res.mappings().all()
 
-            bal_res = await conn.execute(
-                sa.text("""
-                    SELECT
-                        al.employee_id_id,
-                        lt.name AS leave_type_name,
-                        al.available_days,
-                        al.total_leave_days,
-                        al.carryforward_days
-                    FROM leave_availableleave al
-                    JOIN leave_leavetype lt ON al.leave_type_id_id = lt.id;
-                """)
-            )
-            bal_raw = bal_res.mappings().all()
+                bal_res = await conn.execute(
+                    sa.text("""
+                        SELECT
+                            al.employee_id_id,
+                            lt.name AS leave_type_name,
+                            al.available_days,
+                            al.total_leave_days,
+                            al.carryforward_days
+                        FROM leave_availableleave al
+                        JOIN leave_leavetype lt ON al.leave_type_id_id = lt.id;
+                    """)
+                )
+                bal_raw = bal_res.mappings().all()
 
-            active_year = (
-                await session.scalars(select(LeaveYear).where(LeaveYear.is_active.is_(True)))
-            ).first()
-            start_d = active_year.start_date if active_year else datetime.date(2026, 4, 1)
-            end_d = active_year.end_date if active_year else datetime.date(2027, 3, 31)
+                active_year = (
+                    await session.scalars(select(LeaveYear).where(LeaveYear.is_active.is_(True)))
+                ).first()
+                start_d = active_year.start_date if active_year else datetime.date(2026, 4, 1)
+                end_d = active_year.end_date if active_year else datetime.date(2027, 3, 31)
 
-            req_res = await conn.execute(
-                sa.text("""
-                    SELECT
-                        lr.id AS remote_id,
-                        lr.created_at,
-                        e.badge_id,
-                        lt.name AS leave_type_name,
-                        lr.start_date,
-                        lr.end_date,
-                        lr.requested_days,
-                        lr.status,
-                        lr.start_date_breakdown,
-                        lr.description
-                    FROM leave_leaverequest lr
-                    JOIN employee_employee e ON lr.employee_id_id = e.id
-                    JOIN leave_leavetype lt ON lr.leave_type_id_id = lt.id
-                    WHERE lr.start_date >= :start_date AND lr.start_date <= :end_date
-                    ORDER BY lr.start_date, lr.id;
-                """),
-                {"start_date": start_d, "end_date": end_d},
-            )
-            req_raw = req_res.mappings().all()
+                req_res = await conn.execute(
+                    sa.text("""
+                        SELECT
+                            lr.id AS remote_id,
+                            lr.created_at,
+                            e.badge_id,
+                            lt.name AS leave_type_name,
+                            lr.start_date,
+                            lr.end_date,
+                            lr.requested_days,
+                            lr.status,
+                            lr.start_date_breakdown,
+                            lr.description
+                        FROM leave_leaverequest lr
+                        JOIN employee_employee e ON lr.employee_id_id = e.id
+                        JOIN leave_leavetype lt ON lr.leave_type_id_id = lt.id
+                        WHERE lr.start_date >= :start_date AND lr.start_date <= :end_date
+                        ORDER BY lr.start_date, lr.id;
+                    """),
+                    {"start_date": start_d, "end_date": end_d},
+                )
+                req_raw = req_res.mappings().all()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"Could not read from Remote HR database: {exc}",
+            ) from None
     finally:
         await engine.dispose()
 
@@ -1262,8 +1347,8 @@ async def run_remote_db_sync(
         requests,
         dry_run=dry_run,
         sheets_detected=[
-            f"remote_employees ({len(employees)})",
-            f"remote_balances ({len(balances)})",
-            f"remote_requests ({len(requests)})",
+            f"Employees & DB Passwords ({len(employees)})",
+            f"Leave Balances ({len(balances)})",
+            f"Leave Requests ({len(requests)})",
         ],
     )

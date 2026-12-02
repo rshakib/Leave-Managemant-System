@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import api, { errorMessage } from '../api/client'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 import { showErrorPopup } from '../utils/errorPopup.js'
 
 export default function AccountPage() {
@@ -16,7 +17,7 @@ export default function AccountPage() {
   const [confirm, setConfirm] = useState('')
   const [problems, setProblems] = useState([])
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = usePopupNotice()
   const [saving, setSaving] = useState(false)
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
   const [sessions, setSessions] = useState([])

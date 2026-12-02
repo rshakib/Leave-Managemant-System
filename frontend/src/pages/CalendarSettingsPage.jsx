@@ -14,6 +14,7 @@ import {
 } from 'react-bootstrap'
 
 import api, { errorMessage } from '../api/client'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 import GoogleHolidaySyncCard from '../components/GoogleHolidaySyncCard.jsx'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
 
@@ -67,7 +68,7 @@ function DayCheckboxes({ selected, onToggle }) {
 
 export default function CalendarSettingsPage() {
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = usePopupNotice()
 
   // --- weekends -----------------------------------------------------------
   const [globalDays, setGlobalDays] = useState([])

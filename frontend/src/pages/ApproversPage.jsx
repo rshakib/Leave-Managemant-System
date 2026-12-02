@@ -3,12 +3,13 @@ import { Alert, Badge, Button, Col, Form, Modal, Row, Spinner, Table } from 'rea
 
 import api, { errorMessage } from '../api/client'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 
 export default function ApproversPage() {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = usePopupNotice()
 
   const [divisions, setDivisions] = useState([])
   const [departments, setDepartments] = useState([])

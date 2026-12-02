@@ -6,6 +6,7 @@ import api, { errorMessage } from '../api/client'
 import CurtailmentDecisionModal from '../components/CurtailmentDecisionModal'
 import DecisionModal from '../components/DecisionModal'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 
 const PAGE_SIZE = 20
 
@@ -21,7 +22,7 @@ export default function ApprovalsInboxPage() {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = usePopupNotice()
   const [decision, setDecision] = useState(null)
   const [curtailmentDecision, setCurtailmentDecision] = useState(null)
   const [counts, setCounts] = useState({ pending: 0, early_returns: 0, total: 0 })

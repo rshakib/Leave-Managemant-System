@@ -63,5 +63,5 @@ AUDIT_REGISTRY: dict[str, str] = {
     ),
     "POST /admin/seed/import": AUDITED,
     "POST /admin/seed/remote-sync": AUDITED,
-    "PUT /admin/seed/permissions": AUDITED,
+    "PUT /admin/seed/admins": AUDITED,
 }

@@ -1,33 +1,38 @@
 # Python
 backend/venv/
 __pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
 
 # Environment files (never commit secrets)
 .env
 backend/.env
-# The throw-away demo configuration and the credentials it prints.
+frontend/.env
+.env.*
+!.env.example
 backend/.env.demo
 backend/.env.demo.local
 backend/demo_credentials.txt
 
-# Email the FILE backend wrote locally
+# Local email outbox & uploads
 backend/outbox_dev/
-
-# Uploaded leave attachments
 backend/media/
 
-# Node
+# Logs & OS leftovers
+*.log
+nohup.out
+.DS_Store
+
+# Node / Frontend
 frontend/node_modules/
 frontend/dist/
 
-# Graphify
-graphify-out/
-
-# Commandcode
+# Editor / local tooling
+.vscode/*
+!.vscode/extensions.json
 .commandcode/
-
-# Private/remote database seeding scripts (local only, never push to git)
-backend/app/scripts/
+graphify-out/
 
 # Google service-account credentials (never commit keys)
 sol-telemetry-key.json

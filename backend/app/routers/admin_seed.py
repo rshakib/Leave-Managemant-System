@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user
@@ -193,52 +193,77 @@ async def sync_from_remote_db(
     return result.to_dict()
 
 
-class ImportPermissionsUpdate(BaseModel):
+class AdminIdsUpdate(BaseModel):
     employee_ids: list[int]
 
 
-@router.get("/permissions", dependencies=SUPER_ADMIN_ONLY)
-async def get_import_permissions(session: AsyncSession = Depends(get_session)):
-    """Return active employees and which ones have delegated Data Import access."""
+@router.get("/admins", dependencies=SUPER_ADMIN_ONLY)
+async def get_seeded_admins(session: AsyncSession = Depends(get_session)):
+    """Return active employees and which ones currently have the ADMIN role (Super Admin only)."""
     employees = (
         await session.scalars(
             select(Employee).where(Employee.is_active == True).order_by(Employee.full_name)  # noqa: E712
         )
     ).all()
+    admin_emp_ids = set(
+        (
+            await session.scalars(
+                select(EmployeeRole.employee_id).where(EmployeeRole.role == Role.ADMIN)
+            )
+        ).all()
+    )
     items = [
         {
             "id": e.id,
             "employee_code": e.employee_code,
             "full_name": e.full_name,
             "email": e.email,
-            "can_import_data": bool(e.can_import_data),
+            "is_admin": e.id in admin_emp_ids,
             "is_super_admin": is_super_admin_employee(e),
         }
         for e in employees
     ]
     return {
-        "authorized_ids": [e["id"] for e in items if e["can_import_data"] and not e["is_super_admin"]],
+        "admin_ids": [e["id"] for e in items if e["is_admin"] and not e["is_super_admin"]],
         "employees": items,
     }
 
 
-@router.put("/permissions", dependencies=SUPER_ADMIN_ONLY)
-async def update_import_permissions(
-    payload: ImportPermissionsUpdate,
+@router.put("/admins", dependencies=SUPER_ADMIN_ONLY)
+async def update_seeded_admins(
+    payload: AdminIdsUpdate,
     session: AsyncSession = Depends(get_session),
     actor: Employee = Depends(get_current_user),
 ):
-    """Set which employees are authorized to use Data Import (Super Admin only)."""
+    """Assign or revoke the ADMIN role for employees (Super Admin only)."""
     target_ids = set(payload.employee_ids)
     employees = (await session.scalars(select(Employee))).all()
-    old_ids = sorted(e.id for e in employees if e.can_import_data and not is_super_admin_employee(e))
+    current_admin_ids = set(
+        (
+            await session.scalars(
+                select(EmployeeRole.employee_id).where(EmployeeRole.role == Role.ADMIN)
+            )
+        ).all()
+    )
+    old_ids = sorted(
+        e.id for e in employees if e.id in current_admin_ids and not is_super_admin_employee(e)
+    )
     new_ids = []
     for emp in employees:
         if is_super_admin_employee(emp):
             continue
-        allowed = emp.id in target_ids and emp.is_active
-        emp.can_import_data = allowed
-        if allowed:
+        should_be_admin = emp.id in target_ids and emp.is_active
+        is_currently_admin = emp.id in current_admin_ids
+        if should_be_admin and not is_currently_admin:
+            session.add(EmployeeRole(employee_id=emp.id, role=Role.ADMIN))
+        elif not should_be_admin and is_currently_admin:
+            await session.execute(
+                delete(EmployeeRole).where(
+                    EmployeeRole.employee_id == emp.id,
+                    EmployeeRole.role == Role.ADMIN,
+                )
+            )
+        if should_be_admin:
             new_ids.append(emp.id)
     new_ids.sort()
     await record(
@@ -246,9 +271,9 @@ async def update_import_permissions(
         actor.id,
         "seed",
         None,
-        "SEED_ACCESS_UPDATE",
-        old={"authorized_ids": old_ids},
-        new={"authorized_ids": new_ids},
+        "SEED_ADMIN_ASSIGN",
+        old={"admin_ids": old_ids},
+        new={"admin_ids": new_ids},
     )
     await session.commit()
-    return {"authorized_ids": new_ids}
+    return {"admin_ids": new_ids}

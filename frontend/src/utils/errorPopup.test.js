@@ -11,6 +11,7 @@ describe('errorPopup', () => {
     showErrorPopup('Invalid file format', { title: 'Invalid File', status: 400 })
     expect(received).toHaveLength(1)
     expect(received[0]).toEqual({
+      variant: 'error',
       title: 'Invalid File',
       message: 'Invalid file format',
       status: 400,

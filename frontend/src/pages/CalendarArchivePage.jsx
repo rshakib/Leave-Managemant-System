@@ -15,6 +15,7 @@ import {
 } from 'react-bootstrap'
 
 import api, { errorMessage } from '../api/client'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 import Icon from '../components/Icon'
 
 const MONTHS = [
@@ -94,7 +95,7 @@ export default function CalendarArchivePage() {
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = usePopupNotice()
   const [syncResults, setSyncResults] = useState(null)
 
   // Filters

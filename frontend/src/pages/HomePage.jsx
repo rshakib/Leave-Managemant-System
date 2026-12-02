@@ -68,6 +68,7 @@ export default function HomePage() {
   const [approvers, setApprovers] = useState([])
   const [activeYear, setActiveYear] = useState(null)
   const [pendingApprovals, setPendingApprovals] = useState(0)
+  const [inboxItems, setInboxItems] = useState([])
   const [openRequests, setOpenRequests] = useState([])
 
   useEffect(() => {
@@ -88,13 +89,14 @@ export default function HomePage() {
 
     const load = async () => {
       // allSettled: one failing call must not blank the whole dashboard.
-      const [balanceRes, requestRes, approverRes, yearRes, countRes] =
+      const [balanceRes, requestRes, approverRes, yearRes, countRes, inboxRes] =
         await Promise.allSettled([
           api.get('/leave-balances/me'),
           api.get('/leave-requests/me', { params: { limit: 5 } }),
           api.get('/approvers/me'),
           api.get('/leave-years'),
           isApprover ? api.get('/approvals/inbox/count') : Promise.resolve(null),
+          isApprover ? api.get('/approvals/inbox') : Promise.resolve(null),
         ])
       if (cancelled) return
 
@@ -107,6 +109,14 @@ export default function HomePage() {
       if (countRes.status === 'fulfilled' && countRes.value) {
         const d = countRes.value.data
         setPendingApprovals(d.total ?? ((d.pending ?? 0) + (d.early_returns ?? 0)))
+      }
+      if (inboxRes.status === 'fulfilled' && inboxRes.value) {
+        const items = Array.isArray(inboxRes.value.data)
+          ? inboxRes.value.data
+          : inboxRes.value.data?.items ?? []
+        setInboxItems(items.slice(0, 3))
+      } else if (!isApprover) {
+        setInboxItems([])
       }
 
       if (isAdmin) {
@@ -191,11 +201,16 @@ export default function HomePage() {
               </Button>
             )}
             {isApprover && (
-              <Button as={Link} to="/approvals" variant="outline-primary">
+              <Button
+                as={Link}
+                to="/approvals"
+                variant={pendingApprovals > 0 ? 'danger' : 'outline-primary'}
+                className={pendingApprovals > 0 ? 'fw-semibold' : undefined}
+              >
                 <Icon name="check" size={16} className="me-1" />
                 Approvals
                 {pendingApprovals > 0 && (
-                  <Badge bg="danger" className="ms-2">
+                  <Badge bg="light" text="dark" className="ms-2 fw-bold">
                     {pendingApprovals}
                   </Badge>
                 )}
@@ -207,9 +222,76 @@ export default function HomePage() {
                 Reports
               </Button>
             )}
+            {user?.is_super_admin && (
+              <Button as={Link} to="/admin/seed-import" variant="outline-dark">
+                <Icon name="upload" size={16} className="me-1" />
+                Seed All Data
+              </Button>
+            )}
           </div>
         </Card.Body>
       </Card>
+
+      {/* --- prominent approval action banner for approvers --------------- */}
+      {isApprover && pendingApprovals > 0 && (
+        <Card
+          className="mb-3 border-0 shadow-sm"
+          style={{
+            backgroundColor: '#fff7ed',
+            borderLeft: '4px solid #f79020',
+            border: '1px solid #fed7aa',
+          }}
+        >
+          <Card.Body className="py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div className="d-flex align-items-start gap-3">
+              <span
+                className="rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                style={{ width: 38, height: 38, backgroundColor: '#ffedd5', color: '#c2410c' }}
+              >
+                <Icon name="alertCircle" size={20} />
+              </span>
+              <div>
+                <div className="fw-bold text-dark">
+                  {pendingApprovals} Leave Request{pendingApprovals === 1 ? '' : 's'} Waiting for Your Approval
+                </div>
+                {inboxItems.length > 0 ? (
+                  <div className="small text-secondary mt-1 d-flex flex-column gap-1">
+                    {inboxItems.map((item) => {
+                      const req = item.leave_request ?? item
+                      const name = item.employee_name ?? req.employee_name ?? 'Employee'
+                      const lt = item.leave_type_name ?? req.leave_type_name ?? item.leave_type_code ?? 'Leave'
+                      const start = req.start_date ?? item.start_date ?? ''
+                      const end = req.end_date ?? item.end_date ?? ''
+                      const numDays = req.days ?? item.days ?? req.requested_days
+                      return (
+                        <div key={item.id ?? req.id}>
+                          <span className="fw-semibold text-dark">{name}</span> · {lt}
+                          {start ? ` (${start}${end && end !== start ? ` → ${end}` : ''}` : ''}
+                          {numDays ? `, ${numDays} day${Number(numDays) === 1 ? '' : 's'}` : ''}
+                          {start ? ')' : ''}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="small text-secondary mt-1">
+                    Review and approve or decline pending team leave requests.
+                  </div>
+                )}
+              </div>
+            </div>
+            <Button
+              as={Link}
+              to="/approvals"
+              variant="primary"
+              size="sm"
+              className="fw-semibold px-3 py-2"
+            >
+              Review &amp; Approve →
+            </Button>
+          </Card.Body>
+        </Card>
+      )}
 
       {/* --- numbers ------------------------------------------------------ */}
       <Row className="g-3 mb-3">

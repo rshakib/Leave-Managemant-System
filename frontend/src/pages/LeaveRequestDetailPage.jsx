@@ -10,6 +10,7 @@ import DecisionModal from '../components/DecisionModal'
 import EarlyReturnModal from '../components/EarlyReturnModal'
 import RequestStatusBadge from '../components/RequestStatusBadge'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 
 function days(value) {
   const number = Number(value)
@@ -25,7 +26,7 @@ export default function LeaveRequestDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [errorStatus, setErrorStatus] = useState(null)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = usePopupNotice()
   const [downloading, setDownloading] = useState(false)
   const [decision, setDecision] = useState(null)
 

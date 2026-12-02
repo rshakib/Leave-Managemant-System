@@ -45,7 +45,7 @@ services:
       - GOOGLE_CALENDAR_IMPERSONATE_EMAIL=${GOOGLE_CALENDAR_IMPERSONATE_EMAIL:-}
       - REMOTE_HR_DATABASE_URL=${REMOTE_HR_DATABASE_URL:-}
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "${BACKEND_PORT:-8008}:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -91,7 +91,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        - VITE_API_URL=${VITE_API_URL:-http://localhost:${BACKEND_PORT:-8000}}
+        - VITE_API_URL=${VITE_API_URL:-http://localhost:${BACKEND_PORT:-8008}}
     container_name: leave_frontend
     restart: unless-stopped
     ports:

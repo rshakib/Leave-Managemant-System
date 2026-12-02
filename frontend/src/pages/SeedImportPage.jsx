@@ -13,6 +13,7 @@ import {
 import api, { errorMessage } from '../api/client'
 import { useAuth } from '../auth/AuthContext.jsx'
 import Icon from '../components/Icon'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 import { showErrorPopup } from '../utils/errorPopup'
 
 function formatFileSize(bytes) {
@@ -45,12 +46,13 @@ function KpiCard({ icon, tint, label, value }) {
 
 export default function SeedImportPage() {
   const { user } = useAuth()
+  const isSuperAdmin = Boolean(user?.is_super_admin)
   const canFetchPasswords = Boolean(user?.is_super_admin || user?.can_import_data)
   const fileInputRef = useRef(null)
   const [statusData, setStatusData] = useState(null)
   const [loadingStatus, setLoadingStatus] = useState(true)
   const [, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [, setNotice] = usePopupNotice()
 
   const [selectedFile, setSelectedFile] = useState(null)
   const [dragActive, setDragActive] = useState(false)
@@ -59,21 +61,58 @@ export default function SeedImportPage() {
   const [downloadingTemplate, setDownloadingTemplate] = useState('')
   const [result, setResult] = useState(null)
   const [remoteDbUrl, setRemoteDbUrl] = useState('')
+  const [adminCandidates, setAdminCandidates] = useState([])
+  const [adminIds, setAdminIds] = useState([])
+  const [savingAdmins, setSavingAdmins] = useState(false)
+  const [adminSearch, setAdminSearch] = useState('')
+
+  const loadAdmins = useCallback(async () => {
+    if (!isSuperAdmin) return
+    try {
+      const { data } = await api.get('/admin/seed/admins')
+      setAdminCandidates((data?.employees || []).filter((e) => !e.is_super_admin))
+      setAdminIds(data?.admin_ids || [])
+    } catch {
+      setAdminCandidates([])
+      setAdminIds([])
+    }
+  }, [isSuperAdmin])
 
   const loadStatus = useCallback(async () => {
     try {
       const { data } = await api.get('/admin/seed/status')
       setStatusData(data)
+      await loadAdmins()
     } catch (err) {
       setError(errorMessage(err, 'Could not load seed status.'))
     } finally {
       setLoadingStatus(false)
     }
-  }, [])
+  }, [loadAdmins])
 
   useEffect(() => {
     loadStatus()
   }, [loadStatus])
+
+  const toggleAdmin = (empId) => {
+    setAdminIds((prev) =>
+      prev.includes(empId) ? prev.filter((id) => id !== empId) : [...prev, empId],
+    )
+  }
+
+  const saveAdmins = async () => {
+    setSavingAdmins(true)
+    setNotice('')
+    try {
+      const { data } = await api.put('/admin/seed/admins', { employee_ids: adminIds })
+      setAdminIds(data?.admin_ids || [])
+      setNotice('Admin roles updated successfully.')
+    } catch (err) {
+      setError(errorMessage(err, 'Could not update Admin roles.'))
+    } finally {
+      setSavingAdmins(false)
+    }
+  }
 
   const handleFilePick = (file) => {
     if (!file) return
@@ -187,7 +226,10 @@ export default function SeedImportPage() {
       )
       setResult(data)
       if (dryRun) {
-        setNotice('Remote HR DB dry-run preview complete — no changes were written.')
+        const sheets = (data?.sheets_detected || []).join(', ')
+        setNotice(
+          `Remote HR DB dry-run preview complete — no changes were written.${sheets ? `\n\nDetected: ${sheets}\nWill update/insert: ${data?.departments_created ?? 0} dept(s), ${data?.employees_inserted ?? 0} new / ${data?.employees_updated ?? 0} updated employee(s), ${data?.balances_created ?? 0} new / ${data?.balances_updated ?? 0} updated balance(s), ${data?.requests_created ?? 0} request(s).` : ''}`,
+        )
       } else {
         setNotice('Synchronized directly from Remote HR Database.')
         await loadStatus()
@@ -273,10 +315,136 @@ export default function SeedImportPage() {
         </Row>
       ) : null}
 
-      {notice && (
-        <Alert variant="success" dismissible onClose={() => setNotice('')} className="small py-2">
-          {notice}
-        </Alert>
+      {/* Prominent 1-Click Server Seed Card (Super Admin Only) */}
+      {canFetchPasswords && (
+        <Card className="border-0 shadow-sm mb-3" style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+          <Card.Body className="py-3 d-flex flex-column gap-2">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div className="d-flex align-items-center gap-2">
+                <span
+                  className="rounded-circle d-inline-flex align-items-center justify-content-center"
+                  style={{ width: 28, height: 28, backgroundColor: '#dcfce7', color: '#15803d' }}
+                >
+                  <Icon name="refresh" size={15} />
+                </span>
+                <div>
+                  <div className="fw-bold text-dark small">
+                    1-Click Seed All Data (Employees, Passwords, Leave Balances &amp; Requests)
+                  </div>
+                  <div className="text-muted" style={{ fontSize: '0.76rem' }}>
+                    Sync all employee details, DB passwords, quotas, and history directly from your HR PostgreSQL database.
+                  </div>
+                </div>
+              </div>
+              <Badge
+                bg={statusData?.remote_db_configured ? 'success' : 'light'}
+                text={statusData?.remote_db_configured ? undefined : 'dark'}
+                className="border fw-medium"
+              >
+                {statusData?.remote_db_configured ? 'Server DB URL Ready' : 'Enter HR DB URL'}
+              </Badge>
+            </div>
+
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              {!statusData?.remote_db_configured && (
+                <Form.Control
+                  size="sm"
+                  type="password"
+                  placeholder="postgresql://user:password@host:5432/hr_database"
+                  value={remoteDbUrl}
+                  onChange={(e) => setRemoteDbUrl(e.target.value)}
+                  autoComplete="off"
+                  className="flex-grow-1"
+                  style={{ minWidth: 260 }}
+                />
+              )}
+              <div className="d-flex gap-2 ms-auto">
+                <Button
+                  variant="outline-secondary"
+                  size="sm"
+                  disabled={running}
+                  onClick={() => runRemoteSync(true)}
+                >
+                  Preview (Dry Run)
+                </Button>
+                <Button
+                  variant="success"
+                  size="sm"
+                  disabled={running}
+                  onClick={() => runRemoteSync(false)}
+                  className="fw-semibold d-flex align-items-center gap-1 px-3"
+                >
+                  <Icon name="refresh" size={14} />
+                  {running ? 'Seeding…' : 'Seed All Data Now'}
+                </Button>
+              </div>
+            </div>
+          </Card.Body>
+        </Card>
+      )}
+
+      {/* Structured Visual Result Summary (shown prominently for both Remote Seed & File Import) */}
+      {result && (
+        <Card className="border-0 shadow-sm mb-3">
+          <Card.Body className="p-3">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <span className="fw-bold small text-uppercase text-dark">
+                {result.dry_run ? 'Dry-Run Validation Report (What Will Be Seeded)' : 'Import Summary'}
+              </span>
+              <Badge bg={result.dry_run ? 'info' : 'success'} text={result.dry_run ? 'dark' : undefined}>
+                {result.dry_run ? 'Preview Only (Rolled Back)' : 'Committed to Database'}
+              </Badge>
+            </div>
+
+            {result.sheets_detected?.length > 0 && (
+              <div className="d-flex flex-wrap gap-1 mb-2">
+                {result.sheets_detected.map((s) => (
+                  <Badge key={s} bg="light" text="dark" className="border fw-normal">
+                    {s}
+                  </Badge>
+                ))}
+              </div>
+            )}
+
+            <Row className="g-2 mb-2">
+              {[
+                { label: 'Depts Created', val: result.departments_created, color: '#0d9488' },
+                { label: 'Emp. Inserted', val: result.employees_inserted, color: '#2563eb' },
+                { label: 'Emp. Updated', val: result.employees_updated, color: '#475569' },
+                { label: 'Managers Linked', val: result.supervisors_linked, color: '#7c3aed' },
+                { label: 'Balances New/Upd', val: `${result.balances_created} / ${result.balances_updated}`, color: '#d97706' },
+                { label: 'Requests Added', val: result.requests_created, color: '#16a34a' },
+              ].map((m) => (
+                <Col key={m.label} xs={6} sm={4} md={2}>
+                  <div className="p-2 rounded border bg-light text-center">
+                    <div className="text-muted text-uppercase fw-semibold" style={{ fontSize: '0.64rem' }}>
+                      {m.label}
+                    </div>
+                    <div className="fw-bold" style={{ fontSize: '1.05rem', color: m.color }}>
+                      {m.val}
+                    </div>
+                  </div>
+                </Col>
+              ))}
+            </Row>
+
+            <div className="d-flex justify-content-between small text-muted px-1">
+              <span>Skipped / unchanged rows: <strong>{result.rows_skipped}</strong></span>
+              <span>Warnings: <strong>{result.warning_count}</strong></span>
+            </div>
+
+            {result.warnings?.length > 0 && (
+              <Alert variant="warning" className="py-2 mt-2 mb-0 small">
+                <div className="fw-semibold mb-1">Row Warnings:</div>
+                <ul className="mb-0 ps-3">
+                  {result.warnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+              </Alert>
+            )}
+          </Card.Body>
+        </Card>
       )}
 
       <Row className="g-3">
@@ -562,128 +730,87 @@ export default function SeedImportPage() {
                   <span className="fw-semibold text-dark">Safe Upsert Guarantee:</span> Re-importing updates changed employee fields cleanly, preserves <span className="fw-semibold text-dark">ADMIN</span> accounts and existing passwords, and skips duplicate leave requests.
                 </div>
               </div>
-
-              {/* 1-Click Server Seed from Remote HR DB (Super Admin Only) */}
-              {canFetchPasswords && (
-                <div
-                  className="p-3 rounded-3 border d-flex flex-column gap-2"
-                  style={{ backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }}
-                >
-                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div className="small text-dark">
-                      <span className="fw-bold">1-Click Server Seed (HR DB + Passwords):</span>{' '}
-                      <span className="text-muted">
-                        Fetch all employees, DB passwords, leave balances &amp; requests in one click.
-                      </span>
-                    </div>
-                    <Badge
-                      bg={statusData?.remote_db_configured ? 'success' : 'light'}
-                      text={statusData?.remote_db_configured ? undefined : 'dark'}
-                      className="border fw-medium"
-                    >
-                      {statusData?.remote_db_configured ? 'Server URL Ready' : 'Custom URL'}
-                    </Badge>
-                  </div>
-
-                  {!statusData?.remote_db_configured && (
-                    <Form.Control
-                      size="sm"
-                      type="password"
-                      placeholder="postgresql://user:password@host:5432/hr_database"
-                      value={remoteDbUrl}
-                      onChange={(e) => setRemoteDbUrl(e.target.value)}
-                      autoComplete="off"
-                    />
-                  )}
-
-                  <div className="d-flex flex-wrap justify-content-end gap-2">
-                    <Button
-                      variant="outline-secondary"
-                      size="sm"
-                      disabled={running}
-                      onClick={() => runRemoteSync(true)}
-                    >
-                      Dry Run
-                    </Button>
-                    <Button
-                      variant="success"
-                      size="sm"
-                      disabled={running}
-                      onClick={() => runRemoteSync(false)}
-                      className="fw-semibold d-flex align-items-center gap-1"
-                    >
-                      <Icon name="refresh" size={14} />
-                      {running ? 'Seeding…' : '1-Click Seed All Data'}
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Structured Visual Result Summary */}
-              {result && (
-                <div className="border rounded-3 p-3 bg-white">
-                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                    <span className="fw-bold small text-uppercase text-dark">
-                      {result.dry_run ? 'Dry-Run Validation Report' : 'Import Summary'}
-                    </span>
-                    <Badge bg={result.dry_run ? 'info' : 'success'} text={result.dry_run ? 'dark' : undefined}>
-                      {result.dry_run ? 'Preview Only (Rolled Back)' : 'Committed to Database'}
-                    </Badge>
-                  </div>
-
-                  {result.sheets_detected?.length > 0 && (
-                    <div className="d-flex flex-wrap gap-1 mb-2">
-                      {result.sheets_detected.map((s) => (
-                        <Badge key={s} bg="light" text="dark" className="border fw-normal">
-                          {s}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-
-                  <Row className="g-2 mb-2">
-                    {[
-                      { label: 'Depts Created', val: result.departments_created, color: '#0d9488' },
-                      { label: 'Emp. Inserted', val: result.employees_inserted, color: '#2563eb' },
-                      { label: 'Emp. Updated', val: result.employees_updated, color: '#475569' },
-                      { label: 'Managers Linked', val: result.supervisors_linked, color: '#7c3aed' },
-                      { label: 'Balances New/Upd', val: `${result.balances_created} / ${result.balances_updated}`, color: '#d97706' },
-                      { label: 'Requests Added', val: result.requests_created, color: '#16a34a' },
-                    ].map((m) => (
-                      <Col key={m.label} xs={6} sm={4}>
-                        <div className="p-2 rounded border bg-light text-center">
-                          <div className="text-muted text-uppercase fw-semibold" style={{ fontSize: '0.64rem' }}>
-                            {m.label}
-                          </div>
-                          <div className="fw-bold" style={{ fontSize: '1.05rem', color: m.color }}>
-                            {m.val}
-                          </div>
-                        </div>
-                      </Col>
-                    ))}
-                  </Row>
-
-                  <div className="d-flex justify-content-between small text-muted px-1">
-                    <span>Skipped / unchanged rows: <strong>{result.rows_skipped}</strong></span>
-                    <span>Warnings: <strong>{result.warning_count}</strong></span>
-                  </div>
-
-                  {result.warnings?.length > 0 && (
-                    <Alert variant="warning" className="py-2 mt-2 mb-0 small">
-                      <div className="fw-semibold mb-1">Row Warnings:</div>
-                      <ul className="mb-0 ps-3">
-                        {result.warnings.map((w, idx) => (
-                          <li key={idx}>{w}</li>
-                        ))}
-                      </ul>
-                    </Alert>
-                  )}
-                </div>
-              )}
             </Card.Body>
           </Card>
         </Col>
       </Row>
+
+      {/* Assign Admins Card (Super Admin Only) */}
+      {isSuperAdmin && (
+        <Card className="border-0 shadow-sm mt-3">
+          <Card.Header className="bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div className="d-flex align-items-center gap-2">
+              <span
+                className="rounded-circle d-inline-flex align-items-center justify-content-center"
+                style={{ width: 24, height: 24, backgroundColor: '#fff7ed', color: '#f79020' }}
+              >
+                <Icon name="shield" size={14} />
+              </span>
+              <span className="fw-bold small text-uppercase text-dark" style={{ letterSpacing: '0.4px' }}>
+                Assign Admins (Super Admin Only)
+              </span>
+            </div>
+            <div className="d-flex align-items-center gap-2">
+              <Form.Control
+                size="sm"
+                type="search"
+                placeholder="Search employee…"
+                value={adminSearch}
+                onChange={(e) => setAdminSearch(e.target.value)}
+                style={{ width: 200 }}
+              />
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={savingAdmins}
+                onClick={saveAdmins}
+                className="fw-semibold"
+              >
+                {savingAdmins ? 'Saving…' : `Save Admins (${adminIds.length})`}
+              </Button>
+            </div>
+          </Card.Header>
+          <Card.Body className="py-3">
+            <div className="text-muted small mb-2">
+              Select which seeded employees should have the <strong>ADMIN</strong> role (since CSV/Excel seed does not grant Admin automatically).
+            </div>
+            <div
+              className="d-flex flex-wrap gap-2"
+              style={{ maxHeight: 190, overflowY: 'auto' }}
+            >
+              {adminCandidates
+                .filter((e) => {
+                  const q = adminSearch.trim().toLowerCase()
+                  if (!q) return true
+                  return (
+                    (e.full_name || '').toLowerCase().includes(q) ||
+                    (e.email || '').toLowerCase().includes(q) ||
+                    (e.employee_code || '').toLowerCase().includes(q)
+                  )
+                })
+                .map((e) => {
+                  const checked = adminIds.includes(e.id)
+                  return (
+                    <Form.Check
+                      key={e.id}
+                      type="checkbox"
+                      id={`seed-admin-${e.id}`}
+                      checked={checked}
+                      onChange={() => toggleAdmin(e.id)}
+                      className="border rounded-2 px-3 py-1 bg-light m-0 d-flex align-items-center gap-2"
+                      label={
+                        <span className="small">
+                          <span className="fw-semibold text-dark">{e.full_name}</span>{' '}
+                          <span className="text-muted">({e.email})</span>
+                        </span>
+                      }
+                    />
+                  )
+                })}
+            </div>
+          </Card.Body>
+        </Card>
+      )}
     </div>
   )
 }

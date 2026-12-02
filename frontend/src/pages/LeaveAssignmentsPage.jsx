@@ -19,6 +19,7 @@ import AdjustmentHistoryModal from '../components/AdjustmentHistoryModal.jsx'
 import Icon from '../components/Icon.jsx'
 import NoOptions from '../components/NoOptions.jsx'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 import { showErrorPopup } from '../utils/errorPopup.js'
 
 // Decimals arrive from the API as strings (e.g. "20.00"). Format for display
@@ -61,7 +62,7 @@ export default function LeaveAssignmentsPage() {
   const [expandedEmployees, setExpandedEmployees] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = usePopupNotice()
 
   const [showAssign, setShowAssign] = useState(false)
   const [assignForm, setAssignForm] = useState(EMPTY_ASSIGN)
@@ -71,7 +72,7 @@ export default function LeaveAssignmentsPage() {
   const [bulkResult, setBulkResult] = useState(null)
   const [adjusting, setAdjusting] = useState(null)
   const [historyFor, setHistoryFor] = useState(null)
-  const [flash, setFlash] = useState('')
+  const [flash, setFlash] = usePopupNotice()
 
   const [showEdit, setShowEdit] = useState(false)
   const [editing, setEditing] = useState(null)

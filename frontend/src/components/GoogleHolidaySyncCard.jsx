@@ -12,6 +12,7 @@ import {
 } from 'react-bootstrap'
 
 import api, { errorMessage } from '../api/client'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 
 const HOLIDAY_TYPES = ['PUBLIC', 'COMPANY', 'OPTIONAL']
 
@@ -24,7 +25,7 @@ export default function GoogleHolidaySyncCard({ yearId, onImported }) {
   const [preview, setPreview] = useState(null)
   const [rows, setRows] = useState([])
   const [syncError, setSyncError] = useState('')
-  const [syncNotice, setSyncNotice] = useState('')
+  const [syncNotice, setSyncNotice] = usePopupNotice()
 
   const loadStatus = useCallback(async () => {
     try {
@@ -45,7 +46,7 @@ export default function GoogleHolidaySyncCard({ yearId, onImported }) {
     setRows([])
     setSyncNotice('')
     setSyncError('')
-  }, [yearId])
+  }, [yearId, setSyncNotice])
 
   const handlePreview = async (event) => {
     event.preventDefault()

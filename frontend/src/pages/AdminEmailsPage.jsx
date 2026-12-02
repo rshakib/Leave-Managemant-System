@@ -13,6 +13,7 @@ import {
 } from 'react-bootstrap'
 
 import api, { errorMessage } from '../api/client'
+import { usePopupNotice } from '../hooks/usePopupNotice.js'
 import DateFilter from '../components/DateFilter'
 import Icon from '../components/Icon'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
@@ -31,7 +32,7 @@ export default function AdminEmailsPage() {
   const [emails, setEmails] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = usePopupNotice()
 
   const [status, setStatus] = useState('')
   const [dateFrom, setDateFrom] = useState('')
