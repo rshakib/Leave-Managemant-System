@@ -43,7 +43,7 @@ def _to_asyncpg_url(url: str) -> str:
 _selected_env_file = Path(env_file_name())
 if not _selected_env_file.is_absolute():
     _selected_env_file = BACKEND_DIR / _selected_env_file
-if os.environ.get("LMS_ENV_FILE") and not _selected_env_file.exists():
+if (os.environ.get("LMS_ENV_FILE") or "").strip() and not _selected_env_file.exists():
     raise RuntimeError(
         f"LMS_ENV_FILE points at '{_selected_env_file.name}', which does not exist. "
         "Copy backend/.env.demo.example to backend/.env.demo first."
