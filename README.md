@@ -37,8 +37,8 @@ docker compose ps
 
 Once started:
 - **Frontend Web UI:** <http://localhost:5173>
-- **Backend API Docs (Swagger):** <http://localhost:8000/docs>
-- **Backend Health Check:** <http://localhost:8000/health/ready>
+- **Backend API Docs (Swagger):** <http://localhost:8008/docs>
+- **Backend Health Check:** <http://localhost:8008/health/ready>
 - **PostgreSQL Database:** `localhost:5432` (user `leave_user`, db `leave_db`)
 
 > [!NOTE]
@@ -72,7 +72,7 @@ Once started:
 
 ### B. Cloud Database Alternative (Supabase)
 
-If you prefer Supabase instead of local Docker:
+If you prefer Supabase instead of local Docker when running manually:
 
 ```bash
 cd backend && cp .env.example .env
@@ -80,7 +80,7 @@ cd backend && cp .env.example .env
 # DATABASE_URL=postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres?sslmode=require
 ```
 
-## 2. Backend
+## 2. Backend (Manual Dev)
 
 ```bash
 cd backend
@@ -90,17 +90,17 @@ pip install -r requirements.txt    # one-time
 cp .env.example .env               # one-time, then set DATABASE_URL + JWT_SECRET
 
 alembic upgrade head               # create/update the database tables
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8008
 ```
 
 Check it works:
 
 ```bash
-curl http://127.0.0.1:8000/health      # {"status":"ok"}
-curl http://127.0.0.1:8000/health/db   # {"database":"ok"}
+curl http://localhost:8008/health      # {"status":"ok"}
+curl http://localhost:8008/health/db   # {"database":"ok"}
 ```
 
-Interactive API docs: <http://127.0.0.1:8000/docs>
+Interactive API docs: <http://localhost:8008/docs>
 
 ## 3. Create your first admin
 
@@ -114,12 +114,14 @@ python -m app.cli.seed_admin
 It asks for a full name, email and password (twice). It creates "Head Office" / "Administration" if
 no division/department exists, and refuses to run if an active admin already exists (use `--force`).
 
-## 4. Frontend
+In Docker, run: `docker compose exec backend python -m app.cli.seed_admin`.
+
+## 4. Frontend (Manual Dev)
 
 ```bash
 cd frontend
 npm install                        # one-time
-cp .env.example .env               # one-time: sets VITE_API_URL=http://127.0.0.1:8000
+cp .env.example .env               # one-time, then set VITE_API_URL=http://localhost:8008
 npm run dev                        # start the dev server
 ```
 
@@ -132,11 +134,11 @@ npm run build
 npm run lint
 ```
 
-
 ## 5. Email worker
 
-Emails are queued in the database (`email_outbox`) by the leave actions themselves, and a separate
-worker process sends them. In development the default backend is `console` (no real mail):
+Emails are queued in the database (`email_outbox`) by leave actions, and a separate worker process
+sends them (Docker runs this automatically in `leave_worker`). In development the default backend is
+`console` (no external email sent):
 
 ```bash
 cd backend && source venv/bin/activate
@@ -149,23 +151,22 @@ instead of printing them.
 
 ## 6. Optional: local mail inbox (Mailpit)
 
-To see real messages without any provider credentials:
+To inspect real rendered emails locally without external SMTP credentials:
 
 ```bash
 docker compose --profile mail up -d mailpit
 ```
 
-Then in `backend/.env`:
+Then configure SMTP in root `.env` (for Docker) or `backend/.env` (for manual runs):
 
-```bash
+```ini
 EMAIL_BACKEND=smtp
-SMTP_HOST=localhost
+SMTP_HOST=mailpit       # use localhost when running python -m app.worker on host
 SMTP_PORT=1025
 SMTP_STARTTLS=false
 ```
 
-Start the worker (`python -m app.worker`) and open <http://localhost:8025> to read the mail.
-Every recipient in development must end in `@example.invalid`; nothing is sent to the internet.
+Restart the worker (or run `python -m app.worker`) and open <http://localhost:8025> to read captured mail locally.
 
 ## Project layout
 
@@ -177,26 +178,26 @@ Every recipient in development must end in `@example.invalid`; nothing is sent t
 │   │   ├── core/                # settings, security (argon2 + JWT), dependencies
 │   │   ├── db/session.py        # async engine + session dependency
 │   │   ├── models/              # SQLModel tables + Pydantic schemas
-│   │   ├── routers/             # auth, org, leave, approvals, admin emails
-│   │   ├── services/            # rules + outbox + mailer
+│   │   ├── routers/             # auth, org, leave, approvals, seed import, reports, admin logs
+│   │   ├── services/            # business rules, outbox, mailer, seed import, calendar, security
 │   │   ├── templates/email/     # one .txt + .html per email event
-│   │   ├── worker.py            # sends the outbox, queues reminders
-│   │   └── cli/seed_admin.py    # create the first admin
+│   │   ├── worker.py            # sends the outbox & runs daily retention cleanup
+│   │   └── cli/                 # seed_admin, cleanup, unlock_login, demo_data, archive_calendar
 │   ├── alembic/                 # migrations
 │   ├── outbox_dev/              # .eml files from EMAIL_BACKEND=file
-│   └── .env.example             # copy to backend/.env
+│   └── .env.example             # copy to backend/.env (manual runs)
 ├── frontend/                    # React + Vite + JavaScript (JSX)
 │   ├── src/api/client.js        # Axios instance + interceptors
 │   ├── src/auth/                # AuthContext + ProtectedRoute
-│   ├── src/components/Layout.jsx
-│   ├── src/pages/               # Login, Home, Divisions
-│   └── .env.example             # copy to frontend/.env
-├── docker-compose.yml           # local PostgreSQL 16 service
-├── .env.example                 # copy to .env (used by docker-compose.yml)
-├── PLAN.md                      # phase-by-phase build plan
-├── TODO_BACKLOG.md              # every open marker, grouped by phase
-├── DECISIONS.md                 # resolved gaps in the requirements
-└── TECH_STACK.md                # tools and why
+│   ├── src/components/          # Layout, calendars, modals, popups
+│   ├── src/pages/               # application pages (leave, approvals, calendar, admin, import, account)
+│   └── .env.example             # copy to frontend/.env (manual runs)
+├── scripts/
+│   └── full_test_pipeline.sh    # full pre-deployment test, build, and E2E verification script
+├── docs/
+│   └── postman/                 # Postman collection & local environment
+├── docker-compose.yml           # full stack (PostgreSQL 16, backend, worker, frontend, Mailpit)
+└── .env.example                 # copy to .env at repo root (used by docker-compose.yml)
 ```
 
 
@@ -224,32 +225,43 @@ HTTPS. `allow_credentials` + an explicit origin list on the API — the browser 
 the cookie, and the API also checks the `Origin` header on `/auth/refresh`.
 
 **Same host in development.** `localhost` and `127.0.0.1` are *different sites*, so a `SameSite` cookie issued
-to one is not sent by the other. Use **http://localhost:5173** with **http://localhost:8000** (that is what
-`frontend/.env` and `backend/.env` are set to). In production the front-end and the API must be on the same
-**site**, for example `app.example.com` and `api.example.com` (both `example.com`).
+to one is not sent by the other. Use **http://localhost:5173** with **http://localhost:8008** (set in root
+`.env` for Docker, or `frontend/.env` and `backend/.env` for manual runs). In production the front-end and the
+API must be on the same **site**, for example `app.example.com` and `api.example.com` (both `example.com`).
 
 **Before running in production**, the app refuses to start unless these are set: `APP_ENV=production`, a real
 `JWT_SECRET` (32+ random characters), `IP_HASH_KEY` (32+ random characters), `COOKIE_SECURE=true`,
-`ENABLE_DOCS=false`, `CORS_ORIGINS` with only your https origins, `EMAIL_BACKEND=smtp`, an honest
-`TRUSTED_PROXY_COUNT` (how many proxies really sit in front of the API) and `ACCESS_TOKEN_MINUTES` ≤ 60.
+`COOKIE_SAMESITE` (`lax` or `strict`), `ENABLE_DOCS=false`, `CORS_ORIGINS` with only https origins,
+`EMAIL_BACKEND=smtp`, `TRUSTED_PROXY_COUNT=1`, and `ACCESS_TOKEN_MINUTES` ≤ 60.
 
 **Locked out?** `python -m app.cli.unlock_login --email someone@example.com` deletes that email's login
 attempts and revokes its sessions — it prints only counts.
 
-**Not covered yet:** two-factor authentication, a per-device session list, a first-login password change, a
-Content-Security-Policy for the front-end, and rotation of `JWT_SECRET`.
+**Session & password controls:** per-device session management (`/auth/sessions`), forced first-login password
+change (`must_change_password`), and email password reset are built in. **Not covered yet:** two-factor
+authentication, serving the `Content-Security-Policy` header in Docker Nginx (builder exists in
+`backend/app/services/csp_rules.py` for Caddy), and rotation of `JWT_SECRET`.
 
 
 ## Running the tests
 
+Run the full pre-deployment pipeline (backend pytest, frontend oxlint + vitest + build, Docker health, and
+live API E2E checks) from the repo root:
+
+```bash
+./scripts/full_test_pipeline.sh
 ```
+
+Or run suites individually:
+
+```bash
 cd backend && source venv/bin/activate
 pytest -q                 # unit tests only — no database, no network
 ```
 The **integration** tests (below) are excluded by `pytest.ini`, so a plain `pytest -q` can never touch a
 database. Run them explicitly:
 
-```
+```bash
 pytest -m integration -q
 ```
 Those tests **refuse to run** unless `DATABASE_URL` points at a throw-away database: the host must be
@@ -257,9 +269,9 @@ Those tests **refuse to run** unless `DATABASE_URL` points at a throw-away datab
 Only the rule that failed is printed — never the URL. That guard exists because the suite runs
 `alembic upgrade head`, which is destructive on the wrong database.
 
-```
+```bash
 cd frontend
-npm test        # Vitest (the refresh coordinator)
+npm test        # Vitest unit tests
 npm run lint
 npm run build
 ```
@@ -322,11 +334,11 @@ Note: membership in the `docker` group is effectively root-level access on this 
    ```bash
    sudo systemctl stop postgresql
    ```
-2. Or change the port in `.env` (root directory) to another port such as `5433`:
+2. Or change the port in root `.env` to another port such as `5433`:
    ```ini
    POSTGRES_PORT=5433
    ```
-   And in `backend/.env`, update `DATABASE_URL=postgresql://leave_user:leave_password@localhost:5433/leave_db`.
+   And for manual runs (outside Docker), update `DATABASE_URL=postgresql://leave_user:leave_password@localhost:5433/leave_db` in `backend/.env`.
 
 **`Docker daemon is not running`** — start the Docker service with:
 ```bash
@@ -336,6 +348,6 @@ sudo systemctl start docker
 **Vite engine warning / build fails on an old Node** — this project needs Node 20.19+ (or 22+).
 Check `node --version`; with nvm, run `nvm use 22` before `npm install`.
 
-**CORS error in the browser console** — the API only allows the origins in `backend/.env`
-`CORS_ORIGINS` (default `http://localhost:5173,http://127.0.0.1:5173`). Add your origin there and
-restart the backend.
+**CORS error in the browser console** — the API only allows origins listed in `CORS_ORIGINS` (root `.env`
+for Docker, `backend/.env` for manual runs; default `http://localhost:5173,http://127.0.0.1:5173`). Add your
+origin there and restart the backend.
