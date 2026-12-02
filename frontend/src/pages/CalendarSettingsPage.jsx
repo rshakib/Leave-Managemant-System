@@ -17,6 +17,7 @@ import api, { errorMessage } from '../api/client'
 import { usePopupNotice } from '../hooks/usePopupNotice.js'
 import GoogleHolidaySyncCard from '../components/GoogleHolidaySyncCard.jsx'
 import { useAutoRefresh } from '../hooks/useAutoRefresh.js'
+import { showErrorPopup } from '../utils/errorPopup'
 
 // Sunday=0 ... Saturday=6, matching the API.
 const DAYS = [
@@ -117,12 +118,14 @@ export default function CalendarSettingsPage() {
 
   const loadWeekends = useCallback(async () => {
     try {
-      const { data } = await api.get('/weekends/global')
+      const { data } = await api.get('/weekends/global', { skipErrorPopup: true })
       setGlobalDays(data.days_of_week)
     } catch (err) {
       // 404 simply means "not configured yet" — show nothing ticked.
       if (err.response?.status !== 404) {
-        setError(errorMessage(err, 'Could not load the global weekend.'))
+        const msg = errorMessage(err, 'Could not load the global weekend.')
+        setError(msg)
+        showErrorPopup(msg, { status: err.response?.status ?? null })
       } else {
         setGlobalDays([])
       }

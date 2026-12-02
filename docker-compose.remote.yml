@@ -1,0 +1,90 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: leave_backend_remote
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL in .env.remote}
+      - DB_STATEMENT_CACHE_DISABLED=${DB_STATEMENT_CACHE_DISABLED:-false}
+      - JWT_SECRET=${JWT_SECRET:-insecure-docker-secret-change-in-production-1234567890}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:${FRONTEND_PORT:-5173},http://127.0.0.1:${FRONTEND_PORT:-5173}}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-http://localhost:${FRONTEND_PORT:-5173}}
+      - APP_ENV=${APP_ENV:-development}
+      - EMAIL_BACKEND=${EMAIL_BACKEND:-console}
+      - EMAIL_FROM=${EMAIL_FROM:-leave-management@example.invalid}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_STARTTLS=${SMTP_STARTTLS:-true}
+      - SMTP_SSL=${SMTP_SSL:-false}
+      - EMBEDDED_EMAIL_WORKER=false
+      - ORG_TIMEZONE=${ORG_TIMEZONE:-Asia/Dhaka}
+      - GOOGLE_CALENDAR_CREDENTIALS_FILE=${GOOGLE_CALENDAR_CREDENTIALS_FILE:-}
+      - GOOGLE_CALENDAR_ID=${GOOGLE_CALENDAR_ID:-}
+      - GOOGLE_CALENDAR_HOLIDAY_ID=${GOOGLE_CALENDAR_HOLIDAY_ID:-en.bd#holiday@group.v.calendar.google.com}
+      - GOOGLE_CALENDAR_IMPERSONATE_EMAIL=${GOOGLE_CALENDAR_IMPERSONATE_EMAIL:-}
+    ports:
+      - "${BACKEND_PORT:-8008}:8000"
+    volumes:
+      - backend_media_remote:/app/media
+      - ./secrets:/app/secrets:ro
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: leave_worker_remote
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment:
+      - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL in .env.remote}
+      - DB_STATEMENT_CACHE_DISABLED=${DB_STATEMENT_CACHE_DISABLED:-false}
+      - JWT_SECRET=${JWT_SECRET:-insecure-docker-secret-change-in-production-1234567890}
+      - APP_ENV=${APP_ENV:-development}
+      - EMAIL_BACKEND=${EMAIL_BACKEND:-console}
+      - EMAIL_FROM=${EMAIL_FROM:-leave-management@example.invalid}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_STARTTLS=${SMTP_STARTTLS:-true}
+      - SMTP_SSL=${SMTP_SSL:-false}
+      - ORG_TIMEZONE=${ORG_TIMEZONE:-Asia/Dhaka}
+      - GOOGLE_CALENDAR_CREDENTIALS_FILE=${GOOGLE_CALENDAR_CREDENTIALS_FILE:-}
+      - GOOGLE_CALENDAR_ID=${GOOGLE_CALENDAR_ID:-}
+      - GOOGLE_CALENDAR_HOLIDAY_ID=${GOOGLE_CALENDAR_HOLIDAY_ID:-en.bd#holiday@group.v.calendar.google.com}
+      - GOOGLE_CALENDAR_IMPERSONATE_EMAIL=${GOOGLE_CALENDAR_IMPERSONATE_EMAIL:-}
+    depends_on:
+      backend:
+        condition: service_started
+    volumes:
+      - backend_media_remote:/app/media
+      - ./secrets:/app/secrets:ro
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=${VITE_API_URL:-http://localhost:${BACKEND_PORT:-8008}}
+    container_name: leave_frontend_remote
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      - backend
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: leave_mailpit_remote
+    restart: unless-stopped
+    profiles: ["mail"]
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  backend_media_remote:

@@ -123,6 +123,11 @@ class Settings(BaseSettings):
     google_calendar_impersonate_email: str = ""
     google_calendar_cache_ttl_seconds: int = 300
 
+    # Startup bootstrap defaults (only applied when DB has no admin / no global weekend)
+    bootstrap_admin_email: str = "admin@solshare.com"
+    bootstrap_admin_name: str = "Super Admin"
+    bootstrap_admin_password: str = "Admin@123456"
+
     @property
     def async_database_url(self) -> str:
         return _to_asyncpg_url(self.database_url)

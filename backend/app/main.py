@@ -69,6 +69,11 @@ async def lifespan(_app):
     except Exception:
         pass
 
+    if settings.app_env.lower() != "test":
+        from app.services.bootstrap import ensure_startup_bootstrap
+
+        await ensure_startup_bootstrap()
+
     worker_task = None
     if settings.embedded_email_worker and settings.app_env.lower() != "test":
         from app.worker import drain_once

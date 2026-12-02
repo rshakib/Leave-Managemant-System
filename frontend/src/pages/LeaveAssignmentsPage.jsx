@@ -53,6 +53,7 @@ export default function LeaveAssignmentsPage() {
   const [employees, setEmployees] = useState([])
 
   const [yearId, setYearId] = useState('')
+  const [lookupsReady, setLookupsReady] = useState(false)
   const [filterDivision, setFilterDivision] = useState('')
   const [filterDepartment, setFilterDepartment] = useState('')
   const [filterLeaveType, setFilterLeaveType] = useState('')
@@ -110,17 +111,25 @@ export default function LeaveAssignmentsPage() {
       setDivisions(divisionList.data)
       setDepartments(departmentList.data)
       setLeaveTypes(types.data)
-      setYearId(
-        (current) =>
-          current ||
-          String(years.data.find((year) => year.is_active)?.id ?? ''),
-      )
+      setYearId((current) => {
+        if (current && years.data.some((year) => String(year.id) === String(current))) {
+          return current
+        }
+        const preferred =
+          years.data.find((year) => year.is_active) ??
+          years.data.find((year) => !year.is_closed) ??
+          years.data[0]
+        return preferred ? String(preferred.id) : ''
+      })
     } catch (err) {
       setError(errorMessage(err, 'Could not load reference data.'))
+    } finally {
+      setLookupsReady(true)
     }
   }, [])
 
   const loadBalances = useCallback(async () => {
+    if (!lookupsReady) return
     if (!yearId) {
       setBalances([])
       setLoading(false)
@@ -139,7 +148,7 @@ export default function LeaveAssignmentsPage() {
     } finally {
       setLoading(false)
     }
-  }, [yearId, filterDivision, filterDepartment, filterLeaveType])
+  }, [lookupsReady, yearId, filterDivision, filterDepartment, filterLeaveType])
 
   useEffect(() => {
     loadLookups()
@@ -179,11 +188,16 @@ export default function LeaveAssignmentsPage() {
     setShowAssign(true)
   }
 
-  const openBulk = () => {
+  const openBulk = async () => {
     setBulkForm(EMPTY_BULK)
     setBulkResult(null)
     setError('')
     setNotice('')
+    try {
+      await activeEmployees()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not load employees.'))
+    }
     setShowBulk(true)
   }
 

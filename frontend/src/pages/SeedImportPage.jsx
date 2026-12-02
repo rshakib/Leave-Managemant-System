@@ -6,6 +6,7 @@ import {
   Card,
   Col,
   Form,
+  Modal,
   Row,
   Spinner,
 } from 'react-bootstrap'
@@ -57,7 +58,8 @@ export default function SeedImportPage() {
   const [selectedFile, setSelectedFile] = useState(null)
   const [dragActive, setDragActive] = useState(false)
   const [importKind, setImportKind] = useState('auto')
-  const [running, setRunning] = useState(false)
+  const [activeAction, setActiveAction] = useState('')
+  const running = Boolean(activeAction)
   const [downloadingTemplate, setDownloadingTemplate] = useState('')
   const [result, setResult] = useState(null)
   const [remoteDbUrl, setRemoteDbUrl] = useState('')
@@ -176,7 +178,7 @@ export default function SeedImportPage() {
       showErrorPopup(msg, { title: 'No File Selected' })
       return
     }
-    setRunning(true)
+    setActiveAction(dryRun ? 'file-dry' : 'file-import')
     setError('')
     setNotice('')
     setResult(null)
@@ -199,7 +201,7 @@ export default function SeedImportPage() {
     } catch (err) {
       setError(errorMessage(err, 'Data import failed.'))
     } finally {
-      setRunning(false)
+      setActiveAction('')
     }
   }
 
@@ -212,7 +214,7 @@ export default function SeedImportPage() {
       )
       return
     }
-    setRunning(true)
+    setActiveAction(dryRun ? 'remote-dry' : 'remote-seed')
     setError('')
     setNotice('')
     setResult(null)
@@ -237,7 +239,7 @@ export default function SeedImportPage() {
     } catch (err) {
       setError(errorMessage(err, 'Remote HR database sync failed.'))
     } finally {
-      setRunning(false)
+      setActiveAction('')
     }
   }
 
@@ -365,7 +367,7 @@ export default function SeedImportPage() {
                   disabled={running}
                   onClick={() => runRemoteSync(true)}
                 >
-                  Preview (Dry Run)
+                  {activeAction === 'remote-dry' ? 'Previewing…' : 'Preview (Dry Run)'}
                 </Button>
                 <Button
                   variant="success"
@@ -375,7 +377,7 @@ export default function SeedImportPage() {
                   className="fw-semibold d-flex align-items-center gap-1 px-3"
                 >
                   <Icon name="refresh" size={14} />
-                  {running ? 'Seeding…' : 'Seed All Data Now'}
+                  {activeAction === 'remote-seed' ? 'Seeding…' : 'Seed All Data Now'}
                 </Button>
               </div>
             </div>
@@ -697,7 +699,7 @@ export default function SeedImportPage() {
                       onClick={() => runFileImport(true)}
                       className="fw-medium"
                     >
-                      {running ? 'Validating…' : 'Preview (Dry Run)'}
+                      {activeAction === 'file-dry' ? 'Validating…' : 'Preview (Dry Run)'}
                     </Button>
                     <Button
                       variant="primary"
@@ -706,7 +708,7 @@ export default function SeedImportPage() {
                       onClick={() => runFileImport(false)}
                       className="fw-semibold px-3"
                     >
-                      {running ? (
+                      {activeAction === 'file-import' ? (
                         <>
                           <Spinner size="sm" animation="border" className="me-1" /> Importing…
                         </>
@@ -811,6 +813,24 @@ export default function SeedImportPage() {
           </Card.Body>
         </Card>
       )}
+
+      <Modal show={running} backdrop="static" keyboard={false} centered>
+        <Modal.Body className="text-center py-4 px-4">
+          <Spinner animation="border" variant="primary" className="mb-3" />
+          <h5 className="fw-bold mb-2">
+            {activeAction === 'remote-seed'
+              ? 'Seeding HR Data from Remote Database…'
+              : activeAction === 'remote-dry'
+                ? 'Running Remote DB Dry-Run Preview…'
+                : activeAction === 'file-import'
+                  ? 'Importing HR Data…'
+                  : 'Validating Import File…'}
+          </h5>
+          <p className="text-muted small mb-0">
+            Syncing departments, employees, leave balances, and leave requests. Please keep this page open until it finishes.
+          </p>
+        </Modal.Body>
+      </Modal>
     </div>
   )
 }
